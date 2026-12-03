@@ -54,17 +54,25 @@ struct AsphaltTasksView: View {
     var body: some View {
         Form {
             Section("Task") {
-                HStack {
-                    taskButton(.refillAds)
-                    taskButton(.startGame)
-                }
-                HStack {
-                    taskButton(.window)
-                    taskButton(.closeGame)
-                }
-                HStack {
-                    taskButton(.mute)
-                    taskButton(.reset)
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow {
+                        taskButton(.refillAds)
+                        taskButton(.startGame)
+                    }
+                    GridRow {
+                        taskButton(.packs)
+                        taskButton(.closeGame)
+                    }
+                    GridRow {
+                        taskButton(.window)
+                        taskButton(.reset)
+                    }
+                    GridRow {
+                        taskButton(.mute)
+                        Color.clear
+                            .gridCellUnsizedAxes([.horizontal, .vertical])
+                            .accessibilityHidden(true)
+                    }
                 }
                 if isSending {
                     HStack(spacing: 8) {
@@ -74,7 +82,7 @@ struct AsphaltTasksView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                ForEach([AsphaltTaskType.refillAds, .startGame, .window]) { task in
+                ForEach([AsphaltTaskType.refillAds, .packs, .startGame, .window]) { task in
                     if let status = statusText[task] {
                         LabeledContent(task.title, value: status)
                     }
@@ -190,7 +198,7 @@ struct AsphaltTasksView: View {
                     showConfirmation = true
                 }
                 confirmationSequence += 1
-            case .startGame, .closeGame, .window, .mute:
+            case .packs, .startGame, .closeGame, .window, .mute:
                 Task { await send(task) }
             }
         } label: {
