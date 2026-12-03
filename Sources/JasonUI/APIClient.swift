@@ -90,6 +90,7 @@ struct SchedulingResponse: Decodable, Equatable {
 enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case reset = "RESET"
     case refillAds = "REFILL_ADS"
+    case packs = "PACKS"
     case startGame = "START_GAME"
     case closeGame = "CLOSE_GAME"
     case window = "WINDOW"
@@ -101,6 +102,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         switch self {
         case .reset: "Reset"
         case .refillAds: "Refill"
+        case .packs: "Packs"
         case .startGame: "Start"
         case .closeGame: "Close"
         case .window: "Window"
@@ -114,6 +116,8 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will send a reset task to the Asphalt worker."
         case .refillAds:
             "This will send a refill ads task to the Asphalt worker."
+        case .packs:
+            "This will send a packs task to the Asphalt worker."
         case .startGame:
             "This will start Asphalt Legends on the Windows PC."
         case .closeGame:
