@@ -34,6 +34,8 @@ final class AppModel {
     private static let backendDirectoryKey = "backendDirectory"
     @ObservationIgnored private var servicesProcess: Process?
     @ObservationIgnored private var servicesLogHandle: FileHandle?
+    @ObservationIgnored private var servicesLogPipe: Pipe?
+    @ObservationIgnored private var servicesLogBuffer = ServicesLogBuffer()
     @ObservationIgnored private var activeBackendDirectory: URL?
 
     init() {
@@ -157,12 +159,30 @@ final class AppModel {
             process.environment = environment
 
             do {
-                let logHandle = try makeServicesLogHandle()
-                process.standardOutput = logHandle
-                process.standardError = logHandle
-                try process.run()
+                if AppFileLogging.cloudEnabled {
+                    let pipe = Pipe()
+                    let buffer = ServicesLogBuffer()
+                    pipe.fileHandleForReading.readabilityHandler = { handle in
+                        let data = handle.availableData
+                        if data.isEmpty {
+                            handle.readabilityHandler = nil
+                        } else {
+                            buffer.append(data)
+                        }
+                    }
+                    process.standardOutput = pipe
+                    process.standardError = pipe
+                    try process.run()
+                    servicesLogPipe = pipe
+                    servicesLogBuffer = buffer
+                } else {
+                    let logHandle = try makeServicesLogHandle()
+                    process.standardOutput = logHandle
+                    process.standardError = logHandle
+                    try process.run()
+                    servicesLogHandle = logHandle
+                }
                 servicesProcess = process
-                servicesLogHandle = logHandle
             } catch {
                 errorMessage = "Could not start services: \(error.localizedDescription)"
                 return
@@ -180,7 +200,9 @@ final class AppModel {
         }
 
         await checkConnection()
-        let logPath = servicesLogURL().path
+        let logPath = AppFileLogging.cloudEnabled
+            ? "Google Cloud Logs Explorer (jasonpython)"
+            : servicesLogURL().path
         let logExcerpt = latestServicesLogExcerpt()
         errorMessage = if logExcerpt.isEmpty {
             "Services did not become ready. Review the startup log at \(logPath)"
@@ -263,6 +285,7 @@ final class AppModel {
 
         servicesLogHandle?.closeFile()
         servicesLogHandle = nil
+        servicesLogPipe = nil
         servicesProcess = nil
         health = nil
         backendState = .unavailable("Stopped")
@@ -323,31 +346,7 @@ final class AppModel {
             return activeBackendDirectory
         }
 
-        let fileManager = FileManager.default
-        let homeDirectory = fileManager.homeDirectoryForCurrentUser
-        let currentDirectory = URL(
-            fileURLWithPath: fileManager.currentDirectoryPath,
-            isDirectory: true
-        )
-        var candidates: [URL] = []
-
-        if let savedPath = UserDefaults.standard.string(forKey: Self.backendDirectoryKey) {
-            candidates.append(URL(fileURLWithPath: savedPath, isDirectory: true))
-        }
-        if let environmentPath = ProcessInfo.processInfo.environment["JASONPYTHON_PATH"] {
-            candidates.append(URL(fileURLWithPath: environmentPath, isDirectory: true))
-        }
-        candidates += [
-            homeDirectory.appendingPathComponent("JasonApp/JasonPython", isDirectory: true),
-            homeDirectory.appendingPathComponent("Workspace/JasonPython", isDirectory: true),
-            homeDirectory.appendingPathComponent("Developer/JasonPython", isDirectory: true),
-            currentDirectory,
-            currentDirectory.appendingPathComponent("JasonPython", isDirectory: true),
-            currentDirectory.deletingLastPathComponent()
-                .appendingPathComponent("JasonPython", isDirectory: true)
-        ]
-
-        if let detectedDirectory = Self.validBackendDirectory(in: candidates) {
+        if let detectedDirectory = Self.validBackendDirectory(in: Self.backendCandidates()) {
             rememberBackendDirectory(detectedDirectory)
             return detectedDirectory
         }
@@ -367,6 +366,34 @@ final class AppModel {
 
         rememberBackendDirectory(validDirectory)
         return validDirectory
+    }
+
+    static func backendCandidates() -> [URL] {
+        let fileManager = FileManager.default
+        let homeDirectory = fileManager.homeDirectoryForCurrentUser
+        let currentDirectory = URL(
+            fileURLWithPath: fileManager.currentDirectoryPath,
+            isDirectory: true
+        )
+        var candidates: [URL] = []
+
+        if let savedPath = UserDefaults.standard.string(forKey: backendDirectoryKey) {
+            candidates.append(URL(fileURLWithPath: savedPath, isDirectory: true))
+        }
+        if let environmentPath = ProcessInfo.processInfo.environment["JASONPYTHON_PATH"] {
+            candidates.append(URL(fileURLWithPath: environmentPath, isDirectory: true))
+        }
+        candidates += [
+            homeDirectory.appendingPathComponent("JasonApp/JasonPython", isDirectory: true),
+            homeDirectory.appendingPathComponent("Workspace/JasonPython", isDirectory: true),
+            homeDirectory.appendingPathComponent("Developer/JasonPython", isDirectory: true),
+            currentDirectory,
+            currentDirectory.appendingPathComponent("JasonPython", isDirectory: true),
+            currentDirectory.deletingLastPathComponent()
+                .appendingPathComponent("JasonPython", isDirectory: true)
+        ]
+
+        return candidates
     }
 
     nonisolated static func validBackendDirectory(in candidates: [URL]) -> URL? {
@@ -422,6 +449,7 @@ final class AppModel {
     }
 
     private func latestServicesLogExcerpt() -> String {
+        if AppFileLogging.cloudEnabled { return servicesLogBuffer.excerpt() }
         guard let data = try? Data(contentsOf: servicesLogURL()),
               let contents = String(data: data, encoding: .utf8) else { return "" }
         let latestActivation = contents.components(separatedBy: "--- JasonApp activation").last ?? contents
@@ -447,5 +475,29 @@ final class AppModel {
             try handle.write(contentsOf: marker)
         }
         return handle
+    }
+}
+
+
+private final class ServicesLogBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var contents = Data()
+
+    func append(_ data: Data) {
+        lock.withLock {
+            contents.append(data)
+            if contents.count > 16_384 {
+                contents = Data(contents.suffix(16_384))
+            }
+        }
+    }
+
+    func excerpt() -> String {
+        lock.withLock {
+            String(decoding: contents, as: UTF8.self)
+                .split(whereSeparator: \.isNewline)
+                .suffix(8)
+                .joined(separator: "\n")
+        }
     }
 }

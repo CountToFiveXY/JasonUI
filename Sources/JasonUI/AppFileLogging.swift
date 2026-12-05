@@ -20,7 +20,23 @@ enum AppFileLogging {
             .appendingPathComponent("Library/Logs/JasonApp/services.log")
     }
 
+    static var cloudEnabled: Bool {
+        ProcessInfo.processInfo.environment["JASON_CLOUD_LOGGING"] == "1"
+    }
+
+    @MainActor
+    private static var uploader: Process?
+
+    @MainActor
     static func redirectFrontendOutput() {
+        if cloudEnabled {
+            do {
+                try redirectFrontendToCloud()
+            } catch {
+                fputs("Could not start JasonUI Cloud Logging: \(error)\n", stderr)
+            }
+            return
+        }
         do {
             let fileManager = FileManager.default
             try fileManager.createDirectory(
@@ -54,5 +70,36 @@ enum AppFileLogging {
         } catch {
             fputs("Could not configure JasonApp file logging: \(error)\n", stderr)
         }
+    }
+
+    @MainActor
+    private static func redirectFrontendToCloud() throws {
+        let manager = FileManager.default
+        guard let backend = AppModel.backendCandidates().first(where: {
+            manager.isExecutableFile(atPath: $0.appendingPathComponent(".venv/bin/python").path)
+                && manager.fileExists(atPath: $0.appendingPathComponent("scripts/cloud_logs.py").path)
+        }) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+
+        let pipe = Pipe()
+        let process = Process()
+        process.executableURL = backend.appendingPathComponent(".venv/bin/python")
+        process.arguments = [backend.appendingPathComponent("scripts/cloud_logs.py").path, "jasonui"]
+        process.standardInput = pipe
+        process.standardOutput = FileHandle.standardOutput
+        process.standardError = FileHandle.standardError
+        try process.run()
+
+        let writer = pipe.fileHandleForWriting
+        guard dup2(writer.fileDescriptor, STDOUT_FILENO) != -1,
+              dup2(writer.fileDescriptor, STDERR_FILENO) != -1 else {
+            throw POSIXError(.EBADF)
+        }
+        try writer.close()
+        uploader = process
+        setvbuf(stdout, nil, _IOLBF, 0)
+        setvbuf(stderr, nil, _IONBF, 0)
+        print("JasonUI launched")
     }
 }

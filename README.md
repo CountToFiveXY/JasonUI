@@ -202,6 +202,32 @@ locally. The Update button also updates that checkout and restarts its services.
 point it at a backend running on another machine by changing the Server URL on
 the Server pane.
 
+## Cloud Logging
+
+JasonUI, JasonPython, and JasonJava use the `jasonapp` log bucket in project
+`jasonapp-xm0830`. Each service writes to an hourly UTC log ID, for example
+`jasonui-2026-12-04-17`, `jasonpython-2026-12-04-17`, or
+`jasonjava-2026-12-04-17`. Logs Explorer shows hours with entries. The bucket
+retains each entry for one day. The project-wide ingestion allowance still applies.
+
+1. Have a project administrator run `./scripts/configure_cloud_logging.sh`
+   with an authorized Google Cloud CLI account. It provisions the bucket and
+   routes the hourly streams away from the project's `_Default` bucket.
+2. Grant `roles/logging.logWriter` in `jasonapp-xm0830` to each runtime
+   identity. JasonUI and JasonPython use Google Application Default Credentials
+   with the existing JasonApp service-account path as a fallback. JasonJava uses
+   its worker's Google Application Default Credentials.
+3. On macOS, run `launchctl setenv JASON_CLOUD_LOGGING 1`, then relaunch the
+   app and restart the backend. A standalone Python launch can use
+   `JASON_CLOUD_LOGGING=1 ./scripts/run_local.sh`. On Windows, set
+   `JASON_CLOUD_LOGGING=1` in the environment of the Java worker launcher and
+   restart the worker.
+
+The macOS UI uses the JasonPython checkout's prepared virtual environment to
+forward console output. With cloud logging enabled, the UI keeps a short backend
+startup excerpt in memory. Without the environment flag, the existing local
+logging paths apply.
+
 ## Troubleshooting
 
 - Local build errors remain visible in the Terminal running `./run_local.sh`.
