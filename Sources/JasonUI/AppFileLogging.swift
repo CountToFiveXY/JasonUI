@@ -21,7 +21,7 @@ enum AppFileLogging {
     }
 
     static var cloudEnabled: Bool {
-        ProcessInfo.processInfo.environment["JASON_CLOUD_LOGGING"] == "1"
+        !(ProcessInfo.processInfo.environment["JASON_LOG_STORAGE_BUCKET"] ?? "").isEmpty
     }
 
     @MainActor
@@ -33,7 +33,7 @@ enum AppFileLogging {
             do {
                 try redirectFrontendToCloud()
             } catch {
-                fputs("Could not start JasonUI Cloud Logging: \(error)\n", stderr)
+                fputs("Could not start JasonUI Cloud Storage logging: \(error)\n", stderr)
             }
             return
         }

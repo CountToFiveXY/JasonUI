@@ -202,31 +202,29 @@ locally. The Update button also updates that checkout and restarts its services.
 point it at a backend running on another machine by changing the Server URL on
 the Server pane.
 
-## Cloud Logging
+## Hourly log files in Cloud Storage
 
-JasonUI, JasonPython, and JasonJava use the `jasonapp` log bucket in project
-`jasonapp-xm0830`. Each service writes to an hourly UTC log ID, for example
-`jasonui-2026-12-04-17`, `jasonpython-2026-12-04-17`, or
-`jasonjava-2026-12-04-17`. Logs Explorer shows hours with entries. The bucket
-retains each entry for one day. The project-wide ingestion allowance still applies.
+JasonUI, JasonPython, and JasonJava write plain-text files to one private
+Standard Storage bucket in project `jasonapp-xm0830`. Open the bucket's
+**Objects** tab and browse the `ui/`, `python/`, or `java/` folder. Each file
+is named by its UTC hour, for example `python/2026-12-06-02.log`.
 
-1. Have a project administrator run `./scripts/configure_cloud_logging.sh`
-   with an authorized Google Cloud CLI account. It provisions the bucket and
-   routes the hourly streams away from the project's `_Default` bucket.
-2. Grant `roles/logging.logWriter` in `jasonapp-xm0830` to each runtime
-   identity. JasonUI and JasonPython use Google Application Default Credentials
-   with the existing JasonApp service-account path as a fallback. JasonJava uses
-   its worker's Google Application Default Credentials.
-3. On macOS, run `launchctl setenv JASON_CLOUD_LOGGING 1`, then relaunch the
-   app and restart the backend. A standalone Python launch can use
-   `JASON_CLOUD_LOGGING=1 ./scripts/run_local.sh`. On Windows, set
-   `JASON_CLOUD_LOGGING=1` in the environment of the Java worker launcher and
-   restart the worker.
+1. Run `./scripts/configure_log_storage.sh BUCKET_NAME` as a project
+   administrator. Use a globally unique bucket name. The script creates the
+   bucket in Oregon and configures one-day lifecycle deletion with soft delete
+   disabled.
+2. Grant the three runtime identities `roles/storage.objectCreator` on that
+   bucket. The apps use Google Application Default Credentials. On macOS they
+   also support the existing JasonApp service-account path.
+3. Run `launchctl setenv JASON_LOG_STORAGE_BUCKET BUCKET_NAME` on macOS and
+   restart JasonApp and its Python backend. Set the same variable for a
+   standalone backend or Windows worker before restarting it.
 
-The macOS UI uses the JasonPython checkout's prepared virtual environment to
-forward console output. With cloud logging enabled, the UI keeps a short backend
-startup excerpt in memory. Without the environment flag, the existing local
-logging paths apply.
+The log writers stage the current hour locally and upload it once the hour
+closes. A pending file is uploaded when the service next runs if it was
+stopped at rollover. Run only one instance of each service for a given bucket.
+Cloud Storage applies lifecycle deletions asynchronously after objects reach
+one day of age.
 
 ## Troubleshooting
 
