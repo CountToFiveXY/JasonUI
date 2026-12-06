@@ -106,7 +106,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .startGame: "Start"
         case .closeGame: "Close"
         case .window: "Window"
-        case .mute: "Mute"
+        case .mute: "Game Mode"
         }
     }
 
@@ -125,7 +125,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .window:
             "This will send a window task to the Windows PC."
         case .mute:
-            "This will toggle the Windows PC audio mute state."
+            "This will switch the Windows display and volume between game and normal settings."
         }
     }
 }
