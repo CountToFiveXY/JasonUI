@@ -367,7 +367,7 @@ struct APIClientTests {
         #expect(AsphaltTaskType.startGame.title == "Start")
         #expect(AsphaltTaskType.closeGame.title == "Close")
         #expect(AsphaltTaskType.window.title == "Window")
-        #expect(AsphaltTaskType.mute.title == "Mute")
+        #expect(AsphaltTaskType.mute.title == "Game Mode")
     }
 
     @Test func buildsFirestoreMapURL() {
