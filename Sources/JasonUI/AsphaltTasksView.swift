@@ -5,7 +5,7 @@ struct AsphaltTasksView: View {
     @Environment(AppModel.self) private var model
     @State private var pendingTask: AsphaltTaskType?
     @State private var showConfirmation = false
-    @State private var showRefillConfirmation = false
+    @State private var showRepeatConfirmation = false
     @State private var isSending = false
     @State private var response: AsphaltTaskResponse?
     @State private var responseIsExpanded = false
@@ -162,8 +162,8 @@ struct AsphaltTasksView: View {
         } message: { task in
             Text(task.confirmationMessage + " " + confirmationCountdown)
         }
-        .sheet(isPresented: $showRefillConfirmation) {
-            refillConfirmation
+        .sheet(isPresented: $showRepeatConfirmation) {
+            if let pendingTask { repeatConfirmation(pendingTask) }
         }
         .task(id: confirmationSequence) {
             await autoConfirmPendingTask()
@@ -186,17 +186,17 @@ struct AsphaltTasksView: View {
     private func taskButton(_ task: AsphaltTaskType) -> some View {
         Button {
             switch task {
-            case .refillAds, .reset:
+            case .refillAds, .event, .reset:
                 pendingTask = task
                 confirmationSecondsRemaining = 3
-                if task == .refillAds {
+                if task != .reset {
                     refillRepeat = ""
-                    showRefillConfirmation = true
+                    showRepeatConfirmation = true
                 } else {
                     showConfirmation = true
                 }
                 confirmationSequence += 1
-            case .packs, .startGame, .closeGame, .window, .event, .mute:
+            case .packs, .startGame, .closeGame, .window, .mute:
                 Task { await send(task) }
             }
         } label: {
@@ -212,9 +212,9 @@ struct AsphaltTasksView: View {
         }
     }
 
-    private var refillConfirmation: some View {
+    private func repeatConfirmation(_ task: AsphaltTaskType) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Confirm Refill?")
+            Text("Confirm \(task.title)?")
                 .font(.headline)
             HStack {
                 Text("Count (1–99, blank uses 8)")
@@ -236,7 +236,7 @@ struct AsphaltTasksView: View {
                 Spacer()
                 Button("No", role: .cancel) { cancelConfirmation() }
                     .keyboardShortcut(.cancelAction)
-                Button("Yes") { confirm(.refillAds) }
+                Button("Yes") { confirm(task) }
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -268,7 +268,7 @@ struct AsphaltTasksView: View {
                 return
             }
             guard !Task.isCancelled, confirmationSequence == sequence,
-                  pendingTask == task, showConfirmation || showRefillConfirmation else { return }
+                  pendingTask == task, showConfirmation || showRepeatConfirmation else { return }
         }
 
         confirm(task)
@@ -277,14 +277,14 @@ struct AsphaltTasksView: View {
     @MainActor
     private func cancelConfirmation() {
         showConfirmation = false
-        showRefillConfirmation = false
+        showRepeatConfirmation = false
         pendingTask = nil
     }
 
     @MainActor
     private func confirm(_ task: AsphaltTaskType) {
         guard pendingTask == task else { return }
-        let repeatCount = task == .refillAds ? validRefillCount(refillRepeat) ?? 8 : nil
+        let repeatCount = task != .reset ? validRefillCount(refillRepeat) ?? 8 : nil
         cancelConfirmation()
         Task { await send(task, repeatCount: repeatCount) }
     }
