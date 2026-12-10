@@ -94,6 +94,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case startGame = "START_GAME"
     case closeGame = "CLOSE_GAME"
     case window = "WINDOW"
+    case event = "EVENT"
     case mute = "MUTE"
 
     var id: String { rawValue }
@@ -106,6 +107,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .startGame: "Start"
         case .closeGame: "Close"
         case .window: "Window"
+        case .event: "Event"
         case .mute: "Game Mode"
         }
     }
@@ -124,6 +126,8 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will close Asphalt Legends on the Windows PC."
         case .window:
             "This will send a window task to the Windows PC."
+        case .event:
+            "This will send an event task to the Windows PC."
         case .mute:
             "This will switch the Windows display and volume between game and normal settings."
         }
