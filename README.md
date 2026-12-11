@@ -202,6 +202,14 @@ locally. The Update button also updates that checkout and restarts its services.
 point it at a backend running on another machine by changing the Server URL on
 the Server pane.
 
+## Event and Refill progress
+
+Task history, the Event and Refill controls, and quick actions show the number
+of completed runs for batches submitted through the updated JasonPython
+backend. A sequence continues only after every requested run succeeds.
+Polling allows 15 minutes without progress and restarts that window whenever
+the completed count increases. Older backends still display task status.
+
 ## Hourly log files in Cloud Storage
 
 JasonUI, JasonPython, and JasonJava write plain-text files to one private

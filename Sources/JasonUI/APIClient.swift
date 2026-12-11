@@ -179,6 +179,14 @@ struct RefillTaskResult: Decodable {
 
     let status: Status
     let error: String?
+    let repeatCount: Int?
+    let completedRuns: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case status, error
+        case repeatCount = "repeat"
+        case completedRuns = "completed_runs"
+    }
 }
 
 struct AsphaltTaskHistoryEntry: Decodable, Identifiable {
@@ -186,12 +194,14 @@ struct AsphaltTaskHistoryEntry: Decodable, Identifiable {
     let type: AsphaltTaskType
     let status: RefillTaskResult.Status
     let repeatCount: Int?
+    let completedRuns: Int?
     let requestedAt: String
 
     enum CodingKeys: String, CodingKey {
         case id = "task_id"
         case type, status
         case repeatCount = "repeat"
+        case completedRuns = "completed_runs"
         case requestedAt = "requested_at"
     }
 }

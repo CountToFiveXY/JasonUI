@@ -178,7 +178,7 @@ struct AsphaltTasksView: View {
                             GridRow {
                                 Text(entry.repeatCount.map { "\(entry.type.title) × \($0)" } ?? entry.type.title)
                                 Text(historyDate(entry.requestedAt))
-                                Text(historyStatus(entry.status))
+                                Text(historyStatus(entry.status) + repeatProgress(entry.completedRuns, entry.repeatCount))
                             }
                         }
                     }
@@ -386,16 +386,26 @@ struct AsphaltTasksView: View {
         }
     }
 
+    private func repeatProgress(_ completed: Int?, _ total: Int?) -> String {
+        guard let completed, let total else { return "" }
+        return " · \(completed)/\(total)"
+    }
+
     @MainActor
     private func trackTask(_ task: AsphaltTaskType) async {
         guard let job = tracking[task] else { return }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(900))
+        var deadline = ContinuousClock.now.advanced(by: .seconds(900))
+        var completedRuns = 0
         while ContinuousClock.now < deadline {
             do {
                 try await Task.sleep(for: .seconds(2))
                 let result = try await job.client.refillStatus(taskID: job.id)
                 guard !Task.isCancelled, tracking[task]?.id == job.id else { return }
-                statusText[task] = switch result.status {
+                if let completed = result.completedRuns, completed > completedRuns {
+                    completedRuns = completed
+                    deadline = ContinuousClock.now.advanced(by: .seconds(900))
+                }
+                let status = switch result.status {
                 case .queued: "Queued"
                 case .submitted: "Submitted"
                 case .running: task == .refillAds ? "Refilling…" : "Running…"
@@ -404,6 +414,7 @@ struct AsphaltTasksView: View {
                 case .failed: result.error ?? "Failed"
                 case .unknown: result.error ?? "Outcome unknown"
                 }
+                statusText[task] = status + repeatProgress(result.completedRuns, result.repeatCount)
                 if !result.status.isPending {
                     tracking[task] = nil
                     historyRevision += 1
@@ -542,17 +553,27 @@ struct AsphaltTasksView: View {
             throw QuickStepError(message: "\(task.title) did not return a tracking ID.")
         }
 
-        let deadline = ContinuousClock.now.advanced(by: .seconds(900))
+        var deadline = ContinuousClock.now.advanced(by: .seconds(900))
+        var completedRuns = 0
         quickStatus = "Waiting for \(task.title)…"
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .seconds(2))
             let result = try? await client.refillStatus(taskID: taskID)
             try Task.checkCancellation()
-            guard let result, !result.status.isPending else { continue }
+            guard let result else { continue }
+            if let completed = result.completedRuns, completed > completedRuns {
+                completedRuns = completed
+                deadline = ContinuousClock.now.advanced(by: .seconds(900))
+            }
+            let progress = repeatProgress(result.completedRuns, result.repeatCount)
+            if result.status.isPending {
+                quickStatus = "Waiting for \(task.title)…" + progress
+                continue
+            }
             historyRevision += 1
             guard result.status == .succeeded else {
                 let detail = result.error ?? historyStatus(result.status)
-                throw QuickStepError(message: "\(task.title): \(detail)")
+                throw QuickStepError(message: "\(task.title): \(detail)" + progress)
             }
             return
         }
