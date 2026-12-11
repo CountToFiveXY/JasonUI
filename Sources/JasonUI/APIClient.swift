@@ -100,6 +100,11 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case stop = "STOP"
     case sequence = "SEQUENCE"
 
+    // Sequence is a history entry submitted through its own endpoint.
+    static let allCases: [Self] = [
+        .reset, .refillAds, .packs, .startGame, .closeGame, .window, .event, .gameMode, .route, .stop
+    ]
+
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let value = try container.decode(String.self)
