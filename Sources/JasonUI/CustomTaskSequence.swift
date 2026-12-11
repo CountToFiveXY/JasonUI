@@ -177,6 +177,7 @@ struct CustomTaskSequence {
             case "reset": .reset
             case "packs", "pack": .packs
             case "start", "startgame", "start_game": .startGame
+            case "route": .route
             case "close", "closegame", "close_game": .closeGame
             case "window": .window
             case "gamemode", "game_mode", "mute": .gameMode

@@ -129,7 +129,7 @@ struct AsphaltTasksView: View {
                 }
                 .buttonStyle(QuickActionButtonStyle())
                 .disabled(isBusy)
-                Text("Use + for order, x for repeats, and wait100 for a 100-second gap. Tasks: event, ad, reset, packs, start, close, window, gamemode.")
+                Text("Use + for order, x for repeats, and wait100 for a 100-second gap. Tasks: event, ad, reset, packs, start, route, close, window, gamemode.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let error = parsed.error {
@@ -536,9 +536,9 @@ struct AsphaltTasksView: View {
         )
         try Task.checkCancellation()
         historyRevision += 1
-        // Game Mode is submitted without a completion ID by the API.
-        if task == .gameMode { return }
         guard let taskID = submitted.taskID else {
+            // These tasks can be acknowledged without a completion ID.
+            if task == .gameMode || task == .route { return }
             throw QuickStepError(message: "\(task.title) did not return a tracking ID.")
         }
 
