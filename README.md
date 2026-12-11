@@ -210,8 +210,8 @@ Task History using a single task ID. Game Mode and Stop show submission.
 For Event and
 Refill repeats, JasonPython submits one run at a time and shows successful
 runs out of the requested count. Polling allows 15 minutes without progress
-and restarts that window when the completed count advances. The two built-in
-one-click shortcuts run from the Task screen and need JasonApp to stay open.
+and restarts that window when the completed count advances. **1-click-Refill**
+runs from the Task screen and needs JasonApp to stay open.
 
 Expand **Run IDs** in Task History to copy the identifiers for an Event or
 Refill batch. They use the parent task ID followed by the one-based run number,
@@ -226,6 +226,15 @@ Windows worker. Wait until the status says **Accepted by Windows** or
 **Running on Windows** before putting the Mac to sleep. Windows must stay
 awake with JasonJava running. The worker saves the job, executes its actions
 and waits in order, and reports progress without a running Mac or backend.
+
+**1-click-Reset** submits the fixed job `reset + wait100 + window`. It waits
+100 seconds after Reset succeeds, then runs Window.
+
+To reuse an equation, enter it and choose **Save**. Give it a unique name
+of up to 15 characters, such as **Normal Run**. A button with that name
+appears alongside the built-in actions. JasonPython saves it in Firestore,
+so other JasonApp users connected to the same backend can see it too.
+Click the button to submit the saved equation to Windows.
 
 For example, this equation schedules 384 actions and eight 90-second waits:
 

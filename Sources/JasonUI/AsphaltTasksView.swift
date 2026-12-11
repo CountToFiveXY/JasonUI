@@ -29,12 +29,23 @@ struct AsphaltTasksView: View {
     @State private var confirmationSequence = 0
     @State private var showSaveSequence = false
     @State private var sequenceName = ""
+    @State private var saveJobError: String?
     @AppStorage("asphaltCustomActionExpression") private var customActionExpression = "(event x 10 + ad x 10) x2"
-    private enum QuickAction: String, Identifiable {
-        case reset = "1-click-Reset"
-        case refill = "1-click-Refill"
+    @State private var savedJobs: [AsphaltJobPreset] = []
+    @State private var isSavingJob = false
+    @State private var presetListRevision = 0
+    @State private var presetListError: String?
 
-        var id: Self { self }
+    private var newJobName: String {
+        sequenceName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func canSaveJob(named name: String) -> Bool {
+        return !name.isEmpty && !["1-click-Reset", "1-click-Refill"].contains {
+            $0.caseInsensitiveCompare(name) == .orderedSame
+        } && !savedJobs.contains {
+            $0.name.caseInsensitiveCompare(name) == .orderedSame
+        }
     }
 
     private struct QuickActionButtonStyle: ButtonStyle {
@@ -54,7 +65,7 @@ struct AsphaltTasksView: View {
         }
     }
 
-    @State private var quickAction: QuickAction?
+    @State private var isQuickRefillRunning = false
     @State private var quickStatus: String?
     @FocusState private var isRefillRepeatFocused: Bool
 
@@ -109,7 +120,7 @@ struct AsphaltTasksView: View {
             }
 
             Section("Job") {
-                let isBusy = quickAction != nil || isSending || pendingTask != nil || !tracking.isEmpty
+                let isBusy = isQuickRefillRunning || isSending || isSavingJob || pendingTask != nil || !tracking.isEmpty
                 let parsed = CustomTaskSequence.parse(customActionExpression)
                 HStack {
                     TextField("Sequence", text: $customActionExpression, prompt: Text("(event x 10 + ad x 10) x2"))
@@ -119,20 +130,35 @@ struct AsphaltTasksView: View {
                         .frame(maxWidth: .infinity)
                     Button("Save") {
                         sequenceName = ""
+                        saveJobError = nil
                         showSaveSequence = true
                     }
+                    .disabled(parsed.sequence == nil)
                     Button("Run") {
                         guard let steps = parsed.sequence else { return }
                         let expression = customActionExpression
-                        Task { await submitSequence(expression, steps: steps) }
+                        Task { await submitSequence(expression, steps: steps.flatMap(\.executionSteps)) }
                     }
                         .disabled(parsed.sequence == nil)
                 }
                 .buttonStyle(QuickActionButtonStyle())
                 .disabled(isBusy)
-                HStack {
-                    ForEach([QuickAction.reset, .refill]) { action in
-                        Button(action.rawValue) { quickAction = action }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), alignment: .leading)], alignment: .leading) {
+                    Button("1-click-Reset") {
+                        Task {
+                            await submitSequence("reset + wait100 + window", steps: [
+                                .task(.reset),
+                                .wait(100),
+                                .task(.window),
+                            ])
+                        }
+                    }
+                    Button("1-click-Refill") { isQuickRefillRunning = true }
+                    ForEach(savedJobs, id: \.name) { job in
+                        Button(job.name) {
+                            Task { await submitSequence(job.expression, steps: job.steps) }
+                        }
+                        .help(job.expression)
                     }
                 }
                 .buttonStyle(QuickActionButtonStyle())
@@ -145,10 +171,16 @@ struct AsphaltTasksView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                if let presetListError {
+                    Text(presetListError).font(.caption).foregroundStyle(.secondary)
+                }
+                if let saveJobError {
+                    Text(saveJobError).font(.caption).foregroundStyle(.secondary)
+                }
                 if let sequenceStatus {
                     Text(sequenceStatus).monospacedDigit().foregroundStyle(.secondary)
                 }
-                if quickAction != nil {
+                if isQuickRefillRunning {
                     ProgressView().controlSize(.small)
                 }
                 if let quickStatus {
@@ -224,16 +256,20 @@ struct AsphaltTasksView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Task")
-        .alert("Name this sequence", isPresented: $showSaveSequence) {
+        .alert("Save Job", isPresented: $showSaveSequence) {
             TextField("Name", text: Binding(
                 get: { sequenceName },
                 set: { sequenceName = String($0.prefix(15)) }
             ))
             Button("Cancel", role: .cancel) {}
-            Button("OK") {}
-                .keyboardShortcut(.defaultAction)
+            Button("Save") {
+                let expression = customActionExpression
+                let name = newJobName
+                Task { await saveJob(name: name, expression: expression) }
+            }
+            .keyboardShortcut(.defaultAction)
         } message: {
-            Text("Enter up to 15 characters.")
+            Text("Enter a unique name of up to 15 characters.")
         }
         .alert(
             pendingTask.map { "Confirm \($0.title)?" } ?? "Confirm task?",
@@ -258,16 +294,19 @@ struct AsphaltTasksView: View {
         .task(id: historyRevision) {
             await refreshHistory()
         }
+        .task(id: "\(model.serverAddress)#\(presetListRevision)") {
+            await refreshSavedJobs()
+        }
         .task(id: sequenceJobID) {
             await trackSubmittedSequence()
         }
-        .task(id: quickAction) {
-            guard let quickAction else { return }
-            await runQuickAction(quickAction)
+        .task(id: isQuickRefillRunning) {
+            guard isQuickRefillRunning else { return }
+            await runQuickRefill()
         }
         .onDisappear {
-            if quickAction != nil {
-                quickAction = nil
+            if isQuickRefillRunning {
+                isQuickRefillRunning = false
                 quickStatus = "Stopped. Any task already sent may still finish."
             }
         }
@@ -298,7 +337,7 @@ struct AsphaltTasksView: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        .disabled(isStopping || isSending || tracking[task] != nil || quickAction != nil)
+        .disabled(isStopping || isSending || tracking[task] != nil || isQuickRefillRunning)
         .fixedSize()
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: tracking[task]?.id) {
@@ -475,8 +514,8 @@ struct AsphaltTasksView: View {
         guard !isStopping, let client = model.client else { return }
         isStopping = true
         errorMessage = nil
-        if quickAction != nil {
-            quickAction = nil
+        if isQuickRefillRunning {
+            isQuickRefillRunning = false
             quickStatus = "Sequence stopped."
         }
         defer {
@@ -491,10 +530,10 @@ struct AsphaltTasksView: View {
     }
 
     @MainActor
-    private func runQuickAction(_ action: QuickAction) async {
+    private func runQuickRefill() async {
         defer {
             if !Task.isCancelled {
-                quickAction = nil
+                isQuickRefillRunning = false
             }
         }
         guard let client = model.client else {
@@ -503,25 +542,10 @@ struct AsphaltTasksView: View {
         }
 
         do {
-            switch action {
-            case .reset:
-                try await runQuickStep(.reset, client: client, trackCompletion: true)
-                let waitSeconds = 110
-                let clock = ContinuousClock()
-                let waitStarted = clock.now
-                for elapsed in 0..<waitSeconds {
-                    quickStatus = "Reset completed. Window starts in \(waitSeconds - elapsed)s."
-                    try await clock.sleep(until: waitStarted.advanced(by: .seconds(elapsed + 1)))
-                }
-                try await runQuickStep(.window, client: client)
-                try await runQuickStep(.refillAds, client: client, repeatCount: 4)
-                quickStatus = "1-click-Reset completed · 4 ads"
-            case .refill:
-                try await runQuickStep(.startGame, client: client)
-                try await runQuickStep(.refillAds, client: client, repeatCount: 8)
-                try await runQuickStep(.closeGame, client: client, trackCompletion: true)
-                quickStatus = "1-click-Refill completed · 8 ads"
-            }
+            try await runQuickStep(.startGame, client: client)
+            try await runQuickStep(.refillAds, client: client, repeatCount: 8)
+            try await runQuickStep(.closeGame, client: client, trackCompletion: true)
+            quickStatus = "1-click-Refill completed · 8 ads"
             NSSound(named: "Glass")?.play()
         } catch {
             guard !Task.isCancelled else { return }
@@ -550,7 +574,55 @@ struct AsphaltTasksView: View {
     }
 
     @MainActor
-    private func submitSequence(_ expression: String, steps: [CustomTaskSequence.Step]) async {
+    private func refreshSavedJobs() async {
+        guard let client = model.client else { return }
+        while !Task.isCancelled {
+            do {
+                let presets = try await client.asphaltJobPresets()
+                guard !Task.isCancelled else { return }
+                savedJobs = presets
+                presetListError = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                presetListError = "Shared saved jobs are unavailable."
+            }
+            do {
+                try await Task.sleep(for: .seconds(10))
+            } catch {
+                return
+            }
+        }
+    }
+
+    @MainActor
+    private func saveJob(name: String, expression: String) async {
+        guard !isSavingJob else { return }
+        guard canSaveJob(named: name) else {
+            saveJobError = "Enter a new job name of up to 15 characters."
+            return
+        }
+        guard let steps = CustomTaskSequence.parse(expression).sequence else { return }
+        guard let client = model.client else {
+            saveJobError = APIError.invalidBaseURL.localizedDescription
+            return
+        }
+        isSavingJob = true
+        defer { isSavingJob = false }
+        do {
+            let preset = try await client.saveAsphaltJobPreset(AsphaltJobPreset(
+                name: name, expression: expression, steps: steps.flatMap(\.executionSteps)
+            ))
+            if !savedJobs.contains(where: { $0.name == preset.name }) {
+                savedJobs.append(preset)
+            }
+            presetListRevision += 1
+        } catch {
+            saveJobError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func submitSequence(_ expression: String, steps: [CustomTaskSequence.ExecutionStep]) async {
         guard !isSending else { return }
         guard let client = model.client else {
             sequenceStatus = APIError.invalidBaseURL.localizedDescription
@@ -558,7 +630,7 @@ struct AsphaltTasksView: View {
         }
         let jobID = uncertainSequence?.expression == expression ? uncertainSequence?.id ?? UUID() : UUID()
         isSending = true
-        sequenceStatus = "Sending sequence to Windows…"
+        sequenceStatus = "Sending job to Windows…"
         sequenceJobID = nil
         defer {
             isSending = false
@@ -566,7 +638,7 @@ struct AsphaltTasksView: View {
         }
         do {
             let result = try await client.sendAsphaltSequence(
-                jobID: jobID, expression: expression, steps: steps.flatMap(\.executionSteps)
+                jobID: jobID, expression: expression, steps: steps
             )
             uncertainSequence = nil
             sequenceStatus = "Queued · waiting for Windows to accept"

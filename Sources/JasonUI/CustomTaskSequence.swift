@@ -13,9 +13,18 @@ struct CustomTaskSequence {
         }
     }
 
-    enum ExecutionStep: Encodable {
+    enum ExecutionStep: Codable {
         case task(AsphaltTaskType)
         case wait(Int)
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let seconds = try? container.decode(Int.self) {
+                self = .wait(seconds)
+            } else {
+                self = .task(try container.decode(AsphaltTaskType.self))
+            }
+        }
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.singleValueContainer()

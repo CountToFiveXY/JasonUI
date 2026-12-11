@@ -243,6 +243,12 @@ struct AsphaltRunTiming: Decodable {
     }
 }
 
+struct AsphaltJobPreset: Codable {
+    let name: String
+    let expression: String
+    let steps: [CustomTaskSequence.ExecutionStep]
+}
+
 private struct AsphaltSequenceRequestBody: Encodable {
     let jobID: UUID
     let expression: String
@@ -699,6 +705,14 @@ struct APIClient: Sendable {
                 trackCompletion: trackCompletion
             )
         )
+    }
+
+    func asphaltJobPresets() async throws -> [AsphaltJobPreset] {
+        try await request(path: "v1/asphalt-tasks/presets", method: "GET")
+    }
+
+    func saveAsphaltJobPreset(_ preset: AsphaltJobPreset) async throws -> AsphaltJobPreset {
+        try await request(path: "v1/asphalt-tasks/presets", method: "POST", body: preset)
     }
 
     func sendAsphaltSequence(
