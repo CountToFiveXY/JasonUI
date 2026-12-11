@@ -55,28 +55,35 @@ struct AsphaltTasksView: View {
     var body: some View {
         Form {
             Section("Task") {
-                HStack(alignment: .bottom, spacing: 16) {
-                    VStack(spacing: 8) {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow {
                         taskButton(.refillAds)
-                        taskButton(.packs)
-                        taskButton(.window)
-                        taskButton(.event)
-                    }
-                    VStack(spacing: 8) {
                         taskButton(.startGame)
+                        taskButton(.route)
+                    }
+                    GridRow {
+                        taskButton(.packs)
                         taskButton(.closeGame)
+                        Color.clear.gridCellUnsizedAxes(.vertical).accessibilityHidden(true)
+                    }
+                    GridRow {
+                        taskButton(.window)
                         taskButton(.reset)
+                        Color.clear.gridCellUnsizedAxes(.vertical).accessibilityHidden(true)
+                    }
+                    GridRow {
+                        taskButton(.event)
                         taskButton(.gameMode)
+                        Button("Stop") {
+                            Task { await stopActiveTask() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .tint(.red)
+                        .disabled(isStopping)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Button("Stop") {
-                        Task { await stopActiveTask() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(.red)
-                    .disabled(isStopping)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if isSending {
                     HStack(spacing: 8) {
@@ -204,7 +211,7 @@ struct AsphaltTasksView: View {
                 confirmationSequence += 1
             case .stop:
                 Task { await stopActiveTask() }
-            case .packs, .startGame, .closeGame, .window, .gameMode:
+            case .packs, .startGame, .closeGame, .window, .gameMode, .route:
                 Task { await send(task) }
             }
         } label: {

@@ -96,6 +96,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case window = "WINDOW"
     case event = "EVENT"
     case gameMode = "GAME_MODE"
+    case route = "ROUTE"
     case stop = "STOP"
 
     init(from decoder: Decoder) throws {
@@ -119,6 +120,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .window: "Window"
         case .event: "Event"
         case .gameMode: "Game Mode"
+        case .route: "Route"
         case .stop: "Stop"
         }
     }
@@ -139,6 +141,8 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will send a window task to the Windows PC."
         case .event:
             "This will send an event task to the Windows PC."
+        case .route:
+            "This will run the route executable on the Windows PC."
         case .stop:
             "This will stop the active Windows game task."
         case .gameMode:
