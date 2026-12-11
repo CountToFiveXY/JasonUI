@@ -331,13 +331,13 @@ struct APIClientTests {
         _ = try await client().sendAsphaltTask(.window)
     }
 
-    @Test func sendsMuteWithoutARepeatField() async throws {
+    @Test func sendsGameModeWithoutARepeatField() async throws {
         MockURLProtocol.handler = { request in
             let body = try #require(requestBodyData(request))
             let json = try #require(
                 JSONSerialization.jsonObject(with: body) as? [String: Any]
             )
-            #expect(json["type"] as? String == "MUTE")
+            #expect(json["type"] as? String == "GAME_MODE")
             #expect(json["repeat"] == nil)
             let response = HTTPURLResponse(
                 url: request.url!,
@@ -348,18 +348,18 @@ struct APIClientTests {
             return (
                 response,
                 Data(
-                    #"{"type":"MUTE","topic":"projects/jasonapp-xm0830/topics/asphalt_task_requests","message_id":"message-128"}"#.utf8
+                    #"{"type":"GAME_MODE","topic":"projects/jasonapp-xm0830/topics/windows_operations","message_id":"message-128"}"#.utf8
                 )
             )
         }
 
-        _ = try await client().sendAsphaltTask(.mute)
+        _ = try await client().sendAsphaltTask(.gameMode)
     }
 
     @Test func exposesTheAsphaltTaskActions() {
         #expect(
             AsphaltTaskType.allCases
-                == [.reset, .refillAds, .packs, .startGame, .closeGame, .window, .event, .mute]
+                == [.reset, .refillAds, .packs, .startGame, .closeGame, .window, .event, .gameMode]
         )
         #expect(AsphaltTaskType.reset.title == "Reset")
         #expect(AsphaltTaskType.refillAds.title == "Refill")
@@ -367,7 +367,7 @@ struct APIClientTests {
         #expect(AsphaltTaskType.startGame.title == "Start")
         #expect(AsphaltTaskType.closeGame.title == "Close")
         #expect(AsphaltTaskType.window.title == "Window")
-        #expect(AsphaltTaskType.mute.title == "Game Mode")
+        #expect(AsphaltTaskType.gameMode.title == "Game Mode")
     }
 
     @Test func buildsFirestoreMapURL() {

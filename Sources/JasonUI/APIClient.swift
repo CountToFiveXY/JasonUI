@@ -95,7 +95,16 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case closeGame = "CLOSE_GAME"
     case window = "WINDOW"
     case event = "EVENT"
-    case mute = "MUTE"
+    case gameMode = "GAME_MODE"
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let value = try container.decode(String.self)
+        guard let type = Self(rawValue: value == "MUTE" ? "GAME_MODE" : value) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown Asphalt task type: \(value)")
+        }
+        self = type
+    }
 
     var id: String { rawValue }
 
@@ -108,7 +117,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .closeGame: "Close"
         case .window: "Window"
         case .event: "Event"
-        case .mute: "Game Mode"
+        case .gameMode: "Game Mode"
         }
     }
 
@@ -128,7 +137,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will send a window task to the Windows PC."
         case .event:
             "This will send an event task to the Windows PC."
-        case .mute:
+        case .gameMode:
             "This will switch the Windows display and volume between game and normal settings."
         }
     }

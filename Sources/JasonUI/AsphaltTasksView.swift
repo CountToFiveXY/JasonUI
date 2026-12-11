@@ -69,7 +69,7 @@ struct AsphaltTasksView: View {
                     }
                     GridRow {
                         taskButton(.event)
-                        taskButton(.mute)
+                        taskButton(.gameMode)
                     }
                 }
                 if isSending {
@@ -196,7 +196,7 @@ struct AsphaltTasksView: View {
                     showConfirmation = true
                 }
                 confirmationSequence += 1
-            case .packs, .startGame, .closeGame, .window, .mute:
+            case .packs, .startGame, .closeGame, .window, .gameMode:
                 Task { await send(task) }
             }
         } label: {
