@@ -24,9 +24,13 @@ struct AsphaltTasksView: View {
     @State private var refillRepeat = ""
     @State private var confirmationSecondsRemaining = 3
     @State private var confirmationSequence = 0
+    @State private var showSaveSequence = false
+    @State private var sequenceName = ""
+    @AppStorage("asphaltCustomActionExpression") private var customActionExpression = "(event x 10 + ad x 10) x2"
     private enum QuickAction: String, Identifiable {
         case reset = "1-click-Reset"
         case refill = "1-click-Refill"
+        case custom = "Custom Sequence"
 
         var id: Self { self }
     }
@@ -101,10 +105,37 @@ struct AsphaltTasksView: View {
             }
 
             Section("Quick Actions") {
-                ForEach([QuickAction.refill, .reset]) { action in
-                    Button(action.rawValue) { quickAction = action }
-                        .buttonStyle(QuickActionButtonStyle())
-                        .disabled(quickAction != nil || isSending || pendingTask != nil || !tracking.isEmpty)
+                let isBusy = quickAction != nil || isSending || pendingTask != nil || !tracking.isEmpty
+                let parsed = CustomTaskSequence.parse(customActionExpression)
+                HStack {
+                    TextField("Sequence", text: $customActionExpression, prompt: Text("(event x 10 + ad x 10) x2"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity)
+                    Button("Save") {
+                        sequenceName = ""
+                        showSaveSequence = true
+                    }
+                    Button("Run") { quickAction = .custom }
+                        .disabled(parsed.sequence == nil)
+                }
+                .buttonStyle(QuickActionButtonStyle())
+                .disabled(isBusy)
+                HStack {
+                    ForEach([QuickAction.reset, .refill]) { action in
+                        Button(action.rawValue) { quickAction = action }
+                    }
+                }
+                .buttonStyle(QuickActionButtonStyle())
+                .disabled(isBusy)
+                Text("Use + for order, x for repeats, and wait100 for a 100-second gap. Tasks: event, ad, reset, packs, start, close, window, gamemode.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let error = parsed.error {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 if quickAction != nil {
                     ProgressView().controlSize(.small)
@@ -161,6 +192,17 @@ struct AsphaltTasksView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Task")
+        .alert("Name this sequence", isPresented: $showSaveSequence) {
+            TextField("Name", text: Binding(
+                get: { sequenceName },
+                set: { sequenceName = String($0.prefix(15)) }
+            ))
+            Button("Cancel", role: .cancel) {}
+            Button("OK") {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text("Enter up to 15 characters.")
+        }
         .alert(
             pendingTask.map { "Confirm \($0.title)?" } ?? "Confirm task?",
             isPresented: $showConfirmation,
@@ -431,6 +473,31 @@ struct AsphaltTasksView: View {
                 try await runQuickStep(.refillAds, client: client, repeatCount: 8)
                 try await runQuickStep(.closeGame, client: client, trackCompletion: true)
                 quickStatus = "1-click-Refill completed · 8 ads"
+            case .custom:
+                let parsed = CustomTaskSequence.parse(customActionExpression)
+                guard let sequence = parsed.sequence else {
+                    throw QuickStepError(message: parsed.error ?? "Invalid sequence.")
+                }
+                for step in sequence {
+                    try Task.checkCancellation()
+                    switch step {
+                    case .task(let task, let repeatCount):
+                        switch task {
+                        case .event, .refillAds:
+                            try await runQuickStep(task, client: client, repeatCount: repeatCount)
+                        default:
+                            for _ in 0..<repeatCount {
+                                try await runQuickStep(
+                                    task, client: client,
+                                    trackCompletion: task == .reset || task == .closeGame ? true : nil
+                                )
+                            }
+                        }
+                    case .wait(let seconds):
+                        try await runQuickWait(seconds)
+                    }
+                }
+                quickStatus = "Custom sequence completed"
             }
             NSSound(named: "Glass")?.play()
         } catch {
@@ -442,6 +509,17 @@ struct AsphaltTasksView: View {
     private struct QuickStepError: LocalizedError {
         let message: String
         var errorDescription: String? { message }
+    }
+
+    @MainActor
+    private func runQuickWait(_ seconds: Int) async throws {
+        let clock = ContinuousClock()
+        let waitStarted = clock.now
+        for elapsed in 0..<seconds {
+            try Task.checkCancellation()
+            quickStatus = "Waiting \(seconds - elapsed)s…"
+            try await clock.sleep(until: waitStarted.advanced(by: .seconds(elapsed + 1)))
+        }
     }
 
     @MainActor
@@ -458,6 +536,8 @@ struct AsphaltTasksView: View {
         )
         try Task.checkCancellation()
         historyRevision += 1
+        // Game Mode is submitted without a completion ID by the API.
+        if task == .gameMode { return }
         guard let taskID = submitted.taskID else {
             throw QuickStepError(message: "\(task.title) did not return a tracking ID.")
         }
