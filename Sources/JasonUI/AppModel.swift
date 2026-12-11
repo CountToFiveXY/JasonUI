@@ -201,7 +201,7 @@ final class AppModel {
 
         await checkConnection()
         let logPath = AppFileLogging.cloudEnabled
-            ? "Google Cloud Storage (python folder)"
+            ? "Google Cloud Storage (jasonpython hourly objects)"
             : servicesLogURL().path
         let logExcerpt = latestServicesLogExcerpt()
         errorMessage = if logExcerpt.isEmpty {

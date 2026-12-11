@@ -21,7 +21,7 @@ enum AppFileLogging {
     }
 
     static var cloudEnabled: Bool {
-        !(ProcessInfo.processInfo.environment["JASON_LOG_STORAGE_BUCKET"] ?? "").isEmpty
+        !(ProcessInfo.processInfo.environment["JASON_LOG_STORAGE_BUCKET"] ?? "jasonapp_logs").isEmpty
     }
 
     @MainActor

@@ -206,19 +206,14 @@ the Server pane.
 
 JasonUI, JasonPython, and JasonJava write plain-text files to one private
 Standard Storage bucket in project `jasonapp-xm0830`. Open the bucket's
-**Objects** tab and browse the `ui/`, `python/`, or `java/` folder. Each file
-is named by its UTC hour, for example `python/2026-12-06-02.log`.
+**Objects** tab to browse hourly files at the bucket root. Each filename uses
+the service and UTC hour, for example `jasonui-2026-12-05-01.log`,
+`jasonpython-2026-12-05-01.log`, or `jasonjava-2026-12-05-01.log`.
 
-1. Run `./scripts/configure_log_storage.sh BUCKET_NAME` as a project
-   administrator. Use a globally unique bucket name. The script creates the
-   bucket in Oregon and configures one-day lifecycle deletion with soft delete
-   disabled.
-2. Grant the three runtime identities `roles/storage.objectCreator` on that
-   bucket. The apps use Google Application Default Credentials. On macOS they
-   also support the existing JasonApp service-account path.
-3. Run `launchctl setenv JASON_LOG_STORAGE_BUCKET BUCKET_NAME` on macOS and
-   restart JasonApp and its Python backend. Set the same variable for a
-   standalone backend or Windows worker before restarting it.
+The apps default to `jasonapp_logs` in project `jasonapp-xm0830`. Set
+`JASON_LOG_STORAGE_BUCKET` to override the bucket. On macOS, the UI and Python
+backend can retain local logging by launching with an explicitly empty value.
+Runtime identities need permission to create objects in the selected bucket.
 
 The log writers stage the current hour locally and upload it once the hour
 closes. A pending file is uploaded when the service next runs if it was
