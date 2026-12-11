@@ -213,6 +213,7 @@ struct AsphaltTaskHistoryEntry: Decodable, Identifiable {
     let completedSteps: Int?
     let totalSteps: Int?
     let currentStep: String?
+    let waitUntil: String?
     let requestedAt: String
     let expression: String?
     let error: String?
@@ -225,6 +226,7 @@ struct AsphaltTaskHistoryEntry: Decodable, Identifiable {
         case completedSteps = "completed_steps"
         case totalSteps = "total_steps"
         case currentStep = "current_step"
+        case waitUntil = "wait_until"
         case requestedAt = "requested_at"
     }
 }

@@ -41,9 +41,7 @@ struct AsphaltTasksView: View {
     }
 
     private func canSaveJob(named name: String) -> Bool {
-        return !name.isEmpty && !["1-click-Reset", "1-click-Refill"].contains {
-            $0.caseInsensitiveCompare(name) == .orderedSame
-        } && !savedJobs.contains {
+        return !name.isEmpty && !savedJobs.contains {
             $0.name.caseInsensitiveCompare(name) == .orderedSame
         }
     }
@@ -65,8 +63,6 @@ struct AsphaltTasksView: View {
         }
     }
 
-    @State private var isQuickRefillRunning = false
-    @State private var quickStatus: String?
     @FocusState private var isRefillRepeatFocused: Bool
 
     var body: some View {
@@ -120,7 +116,7 @@ struct AsphaltTasksView: View {
             }
 
             Section("Job") {
-                let isBusy = isQuickRefillRunning || isSending || isSavingJob || pendingTask != nil || !tracking.isEmpty
+                let isBusy = isSending || isSavingJob || pendingTask != nil || !tracking.isEmpty
                 let parsed = CustomTaskSequence.parse(customActionExpression)
                 HStack {
                     TextField("Sequence", text: $customActionExpression, prompt: Text("(event x 10 + ad x 10) x2"))
@@ -144,16 +140,6 @@ struct AsphaltTasksView: View {
                 .buttonStyle(QuickActionButtonStyle())
                 .disabled(isBusy)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), alignment: .leading)], alignment: .leading) {
-                    Button("1-click-Reset") {
-                        Task {
-                            await submitSequence("reset + wait100 + window", steps: [
-                                .task(.reset),
-                                .wait(100),
-                                .task(.window),
-                            ])
-                        }
-                    }
-                    Button("1-click-Refill") { isQuickRefillRunning = true }
                     ForEach(savedJobs, id: \.name) { job in
                         Button(job.name) {
                             Task { await submitSequence(job.expression, steps: job.steps) }
@@ -180,14 +166,7 @@ struct AsphaltTasksView: View {
                 if let sequenceStatus {
                     Text(sequenceStatus).monospacedDigit().foregroundStyle(.secondary)
                 }
-                if isQuickRefillRunning {
-                    ProgressView().controlSize(.small)
-                }
-                if let quickStatus {
-                    Text(quickStatus)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
+
             }
 
             if let response {
@@ -236,10 +215,10 @@ struct AsphaltTasksView: View {
                                 }
                                 Text(historyDate(entry.requestedAt))
                                 if entry.type == .job {
-                                    Text(sequenceStatusText(
+                                    jobStatus(sequenceStatusText(
                                         entry.status, completed: entry.completedSteps, total: entry.totalSteps,
                                         step: entry.currentStep, error: entry.error
-                                    ))
+                                    ), waitUntil: entry.waitUntil)
                                 } else {
                                     Text(historyStatus(entry.status) + repeatProgress(entry.completedRuns, entry.repeatCount))
                                 }
@@ -300,16 +279,7 @@ struct AsphaltTasksView: View {
         .task(id: sequenceJobID) {
             await trackSubmittedSequence()
         }
-        .task(id: isQuickRefillRunning) {
-            guard isQuickRefillRunning else { return }
-            await runQuickRefill()
-        }
-        .onDisappear {
-            if isQuickRefillRunning {
-                isQuickRefillRunning = false
-                quickStatus = "Stopped. Any task already sent may still finish."
-            }
-        }
+
     }
 
     private func taskButton(_ task: AsphaltTaskType) -> some View {
@@ -337,7 +307,7 @@ struct AsphaltTasksView: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        .disabled(isStopping || isSending || tracking[task] != nil || isQuickRefillRunning)
+        .disabled(isStopping || isSending || tracking[task] != nil)
         .fixedSize()
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: tracking[task]?.id) {
@@ -514,10 +484,6 @@ struct AsphaltTasksView: View {
         guard !isStopping, let client = model.client else { return }
         isStopping = true
         errorMessage = nil
-        if isQuickRefillRunning {
-            isQuickRefillRunning = false
-            quickStatus = "Sequence stopped."
-        }
         defer {
             isStopping = false
             historyRevision += 1
@@ -529,33 +495,18 @@ struct AsphaltTasksView: View {
         }
     }
 
-    @MainActor
-    private func runQuickRefill() async {
-        defer {
-            if !Task.isCancelled {
-                isQuickRefillRunning = false
+    @ViewBuilder
+    private func jobStatus(_ status: String, waitUntil: String?) -> some View {
+        if let waitUntil,
+           let deadline = (try? Date(waitUntil, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                ?? (try? Date(waitUntil, strategy: .iso8601)) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let remaining = max(0, Int(ceil(deadline.timeIntervalSince(context.date))))
+                Text("\(status) · \(remaining)s left").monospacedDigit()
             }
+        } else {
+            Text(status)
         }
-        guard let client = model.client else {
-            quickStatus = APIError.invalidBaseURL.localizedDescription
-            return
-        }
-
-        do {
-            try await runQuickStep(.startGame, client: client)
-            try await runQuickStep(.refillAds, client: client, repeatCount: 8)
-            try await runQuickStep(.closeGame, client: client, trackCompletion: true)
-            quickStatus = "1-click-Refill completed · 8 ads"
-            NSSound(named: "Glass")?.play()
-        } catch {
-            guard !Task.isCancelled else { return }
-            quickStatus = "Stopped. \(error.localizedDescription)"
-        }
-    }
-
-    private struct QuickStepError: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
     }
 
     private func sequenceStatusText(
@@ -663,7 +614,7 @@ struct AsphaltTasksView: View {
                 if !result.status.isPending { return }
             } catch {
                 guard !Task.isCancelled, sequenceJobID == id else { return }
-                sequenceStatus = "Sequence status temporarily unavailable"
+                sequenceStatus = "Job status temporarily unavailable"
             }
             do {
                 try await Task.sleep(for: .seconds(3))
@@ -671,53 +622,6 @@ struct AsphaltTasksView: View {
                 return
             }
         }
-    }
-
-    @MainActor
-    private func runQuickStep(
-        _ task: AsphaltTaskType,
-        client: APIClient,
-        repeatCount: Int? = nil,
-        trackCompletion: Bool? = nil
-    ) async throws {
-        try Task.checkCancellation()
-        quickStatus = "Sending \(task.title)…"
-        let submitted = try await client.sendAsphaltTask(
-            task, repeatCount: repeatCount, trackCompletion: trackCompletion
-        )
-        try Task.checkCancellation()
-        historyRevision += 1
-        guard let taskID = submitted.taskID else {
-            // These tasks can be acknowledged without a completion ID.
-            if task == .gameMode || task == .route { return }
-            throw QuickStepError(message: "\(task.title) did not return a tracking ID.")
-        }
-
-        var deadline = ContinuousClock.now.advanced(by: .seconds(900))
-        var completedRuns = 0
-        quickStatus = "Waiting for \(task.title)…"
-        while ContinuousClock.now < deadline {
-            try await Task.sleep(for: .seconds(2))
-            let result = try? await client.refillStatus(taskID: taskID)
-            try Task.checkCancellation()
-            guard let result else { continue }
-            if let completed = result.completedRuns, completed > completedRuns {
-                completedRuns = completed
-                deadline = ContinuousClock.now.advanced(by: .seconds(900))
-            }
-            let progress = repeatProgress(result.completedRuns, result.repeatCount)
-            if result.status.isPending {
-                quickStatus = "Waiting for \(task.title)…" + progress
-                continue
-            }
-            historyRevision += 1
-            guard result.status == .succeeded else {
-                let detail = result.error ?? historyStatus(result.status)
-                throw QuickStepError(message: "\(task.title): \(detail)" + progress)
-            }
-            return
-        }
-        throw QuickStepError(message: "No final result received for \(task.title).")
     }
 
     @MainActor

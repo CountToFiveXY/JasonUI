@@ -210,8 +210,7 @@ Task History using a single task ID. Game Mode and Stop show submission.
 For Event and
 Refill repeats, JasonPython submits one run at a time and shows successful
 runs out of the requested count. Polling allows 15 minutes without progress
-and restarts that window when the completed count advances. **1-click-Refill**
-runs from the Task screen and needs JasonApp to stay open.
+and restarts that window when the completed count advances.
 
 Expand **Run IDs** in Task History to copy the identifiers for an Event or
 Refill batch. They use the parent task ID followed by the one-based run number,
@@ -227,8 +226,9 @@ Windows worker. Wait until the status says **Accepted by Windows** or
 awake with JasonJava running. The worker saves the job, executes its actions
 and waits in order, and reports progress without a running Mac or backend.
 
-**1-click-Reset** submits the fixed job `reset + wait100 + window`. It waits
-100 seconds after Reset succeeds, then runs Window.
+The **1-click-Reset** and **1-click-Refill** buttons are built-in job presets.
+Reset runs `reset + wait100 + window`. Refill runs `start + ad x 8 + close`.
+Both continue on Windows after acceptance.
 
 To reuse an equation, enter it and choose **Save**. Give it a unique name
 of up to 15 characters, such as **Normal Run**. A button with that name
@@ -244,6 +244,7 @@ For example, this equation schedules 384 actions and eight 90-second waits:
 
 Open **Task History** after the Mac wakes to see the original equation, the
 completed step count (including waits), and the current step or final result.
+During a timed wait, Task History counts down to the deadline reported by Windows.
 Windows gives each action up to 10 minutes. A failed action stops the batch.
 If Windows restarts during a script, the history shows an unknown outcome
 at that action so you can review it before submitting more work.
