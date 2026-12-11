@@ -99,7 +99,9 @@ struct AsphaltTasksView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                ForEach([AsphaltTaskType.refillAds, .packs, .startGame, .window, .event]) { task in
+                ForEach([
+                    AsphaltTaskType.refillAds, .packs, .startGame, .window, .event, .route, .reset, .closeGame
+                ]) { task in
                     if let status = statusText[task] {
                         LabeledContent(task.title, value: status)
                     }

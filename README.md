@@ -204,7 +204,10 @@ the Server pane.
 
 ## Regular Asphalt tasks
 
-The individual task buttons send commands to JasonPython. For Event and
+The individual task buttons send commands to JasonPython. Start, Window,
+Packs, Route, Reset, and Close each show a Windows completion result in
+Task History using a single task ID. Game Mode and Stop show submission.
+For Event and
 Refill repeats, JasonPython submits one run at a time and shows successful
 runs out of the requested count. Polling allows 15 minutes without progress
 and restarts that window when the completed count advances. The two built-in
