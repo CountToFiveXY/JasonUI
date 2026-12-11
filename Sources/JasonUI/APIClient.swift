@@ -229,6 +229,20 @@ struct AsphaltTaskHistoryEntry: Decodable, Identifiable {
     }
 }
 
+struct AsphaltRunTiming: Decodable {
+    let runID: String
+    let number: Int
+    let startTime: String?
+    let finishTime: String?
+
+    enum CodingKeys: String, CodingKey {
+        case number
+        case runID = "run_id"
+        case startTime = "start_time"
+        case finishTime = "finish_time"
+    }
+}
+
 private struct AsphaltSequenceRequestBody: Encodable {
     let jobID: UUID
     let expression: String
@@ -699,6 +713,10 @@ struct APIClient: Sendable {
 
     func refillStatus(taskID: UUID) async throws -> RefillTaskResult {
         try await request(path: "v1/asphalt-tasks/\(taskID.uuidString)", method: "GET")
+    }
+
+    func asphaltRunTimings(taskID: UUID) async throws -> [AsphaltRunTiming] {
+        try await request(path: "v1/asphalt-tasks/\(taskID.uuidString)/runs", method: "GET")
     }
 
     func asphaltTaskHistory() async throws -> [AsphaltTaskHistoryEntry] {

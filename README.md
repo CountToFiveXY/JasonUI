@@ -210,6 +210,12 @@ runs out of the requested count. Polling allows 15 minutes without progress
 and restarts that window when the completed count advances. The two built-in
 one-click shortcuts run from the Task screen and need JasonApp to stay open.
 
+Expand **Run IDs** in Task History to copy the identifiers for an Event or
+Refill batch. They use the parent task ID followed by the one-based run number,
+such as `taskId-r1` through `taskId-r8` for an eight-run batch. Start and finish
+times come from the Windows worker and display in the Mac's local time.
+An unavailable timestamp is shown as a dash.
+
 ## Overnight batch actions
 
 Use **Task → Job → Run** to send the entire custom equation to the

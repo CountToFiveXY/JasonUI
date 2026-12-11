@@ -190,6 +190,15 @@ struct AsphaltTasksView: View {
                                     if let expression = entry.expression {
                                         Text(expression).font(.caption).textSelection(.enabled)
                                     }
+                                    if let total = entry.repeatCount, (1...99).contains(total),
+                                       let completed = entry.completedRuns {
+                                        if let client = model.client {
+                                            AsphaltRunDetails(
+                                                taskID: entry.id, count: total, completed: completed,
+                                                isPending: entry.status.isPending, client: client
+                                            )
+                                        }
+                                    }
                                 }
                                 Text(historyDate(entry.requestedAt))
                                 if entry.type == .sequence {
@@ -666,6 +675,73 @@ struct AsphaltTasksView: View {
             responseIsExpanded = true
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+
+private struct AsphaltRunDetails: View {
+    let taskID: UUID
+    let count: Int
+    let completed: Int
+    let isPending: Bool
+    let client: APIClient
+
+    @State private var isExpanded = false
+    @State private var timings: [Int: AsphaltRunTiming] = [:]
+    @State private var loadFailed = false
+
+    var body: some View {
+        DisclosureGroup("Run IDs", isExpanded: $isExpanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                if loadFailed {
+                    Text("Run times unavailable").foregroundStyle(.secondary)
+                }
+                ForEach(1...count, id: \.self) { run in
+                    let timing = timings[run]
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(timing?.runID ?? "\(taskID.uuidString.lowercased())-r\(run)")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(run <= completed ? .primary : .secondary)
+                        Text("Start: \(displayTime(timing?.startTime))")
+                        Text("Finish: \(displayTime(timing?.finishTime))")
+                    }
+                    .textSelection(.enabled)
+                }
+            }
+        }
+        .font(.caption)
+        .task(id: isExpanded ? isPending : nil) {
+            guard isExpanded else { return }
+            await refresh()
+        }
+    }
+
+    private func displayTime(_ timestamp: String?) -> String {
+        guard let timestamp else { return "—" }
+        let date = (try? Date(timestamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+            ?? (try? Date(timestamp, strategy: .iso8601))
+        return date?.formatted(date: .abbreviated, time: .standard) ?? timestamp
+    }
+
+    @MainActor
+    private func refresh() async {
+        while !Task.isCancelled {
+            do {
+                let updated = try await client.asphaltRunTimings(taskID: taskID)
+                guard !Task.isCancelled else { return }
+                timings = updated.reduce(into: [:]) { $0[$1.number] = $1 }
+                loadFailed = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                loadFailed = true
+            }
+            guard isPending else { return }
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                return
+            }
         }
     }
 }
