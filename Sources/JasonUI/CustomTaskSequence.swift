@@ -4,6 +4,26 @@ struct CustomTaskSequence {
     enum Step {
         case task(AsphaltTaskType, repeatCount: Int)
         case wait(seconds: Int)
+
+        var executionSteps: [ExecutionStep] {
+            switch self {
+            case .task(let task, let count): Array(repeating: .task(task), count: count)
+            case .wait(let seconds): [.wait(seconds)]
+            }
+        }
+    }
+
+    enum ExecutionStep: Encodable {
+        case task(AsphaltTaskType)
+        case wait(Int)
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .task(let task): try container.encode(task.rawValue)
+            case .wait(let seconds): try container.encode(seconds)
+            }
+        }
     }
 
     struct ParseResult {
@@ -30,11 +50,11 @@ struct CustomTaskSequence {
             switch self {
             case .expectedTask: "Enter task names separated by +, such as event x 10 + ad x 10."
             case .expectedClosingParenthesis: "Add a closing parenthesis."
-            case .invalidRepeatCount: "Repeat counts must be between 1 and 99."
+            case .invalidRepeatCount: "Repeat counts must be between 1 and 1,000."
             case .invalidWaitDuration: "Wait durations must be between 1 and 86,400 seconds."
             case .unexpectedCharacter(let character): "Unexpected character: \(character)"
             case .tooLong: "The sequence is too long."
-            case .tooManySteps: "The sequence is too large. Use at most 100 steps, 1,000 task runs, and 24 hours of total wait time."
+            case .tooManySteps: "The sequence is too large. Use at most 1,000 actions and waits combined, and 24 hours of total wait time."
             }
         }
     }
@@ -47,13 +67,10 @@ struct CustomTaskSequence {
             var parser = Parser(source)
             let nodes = try parser.parse()
             var steps: [Step] = []
-            var totalRuns = 0
+            var totalSteps = 0
             var totalWaitSeconds = 0
-            try flatten(nodes, into: &steps, totalRuns: &totalRuns, totalWaitSeconds: &totalWaitSeconds)
+            try flatten(nodes, into: &steps, totalSteps: &totalSteps, totalWaitSeconds: &totalWaitSeconds)
             guard !steps.isEmpty else { throw ParseError.expectedTask }
-            guard steps.count <= 100, totalRuns <= 1_000, totalWaitSeconds <= 86_400 else {
-                throw ParseError.tooManySteps
-            }
             return ParseResult(sequence: steps, error: nil)
         } catch {
             return ParseResult(sequence: nil, error: error.localizedDescription)
@@ -63,15 +80,16 @@ struct CustomTaskSequence {
     private static func flatten(
         _ nodes: [Node],
         into steps: inout [Step],
-        totalRuns: inout Int,
+        totalSteps: inout Int,
         totalWaitSeconds: inout Int
     ) throws {
         for node in nodes {
             switch node {
             case .task(let task, let count):
                 steps.append(.task(task, repeatCount: count))
-                totalRuns += count
+                totalSteps += count
             case .wait(let seconds, let count):
+                totalSteps += count
                 for _ in 0..<count {
                     steps.append(.wait(seconds: seconds))
                     totalWaitSeconds += seconds
@@ -81,15 +99,12 @@ struct CustomTaskSequence {
                     try flatten(
                         children,
                         into: &steps,
-                        totalRuns: &totalRuns,
+                        totalSteps: &totalSteps,
                         totalWaitSeconds: &totalWaitSeconds
                     )
-                    if steps.count > 100 || totalRuns > 1_000 || totalWaitSeconds > 86_400 {
-                        throw ParseError.tooManySteps
-                    }
                 }
             }
-            if steps.count > 100 || totalRuns > 1_000 || totalWaitSeconds > 86_400 {
+            if totalSteps > 1_000 || totalWaitSeconds > 86_400 {
                 throw ParseError.tooManySteps
             }
         }
@@ -160,7 +175,7 @@ struct CustomTaskSequence {
             index += 1
             skipWhitespace()
             let digits = readDigits()
-            guard let count = Int(digits), (1...99).contains(count) else {
+            guard let count = Int(digits), (1...1_000).contains(count) else {
                 throw ParseError.invalidRepeatCount
             }
             switch base {

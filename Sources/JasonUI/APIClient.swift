@@ -98,6 +98,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case gameMode = "GAME_MODE"
     case route = "ROUTE"
     case stop = "STOP"
+    case sequence = "SEQUENCE"
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -122,6 +123,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .gameMode: "Game Mode"
         case .route: "Route"
         case .stop: "Stop"
+        case .sequence: "Custom Sequence"
         }
     }
 
@@ -145,6 +147,8 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will run the route executable on the Windows PC."
         case .stop:
             "This will stop the active Windows game task."
+        case .sequence:
+            "This will send the whole sequence to Windows."
         case .gameMode:
             "This will switch the Windows display and volume between game and normal settings."
         }
@@ -181,11 +185,17 @@ struct RefillTaskResult: Decodable {
     let error: String?
     let repeatCount: Int?
     let completedRuns: Int?
+    let completedSteps: Int?
+    let totalSteps: Int?
+    let currentStep: String?
 
     enum CodingKeys: String, CodingKey {
         case status, error
         case repeatCount = "repeat"
         case completedRuns = "completed_runs"
+        case completedSteps = "completed_steps"
+        case totalSteps = "total_steps"
+        case currentStep = "current_step"
     }
 }
 
@@ -195,14 +205,41 @@ struct AsphaltTaskHistoryEntry: Decodable, Identifiable {
     let status: RefillTaskResult.Status
     let repeatCount: Int?
     let completedRuns: Int?
+    let completedSteps: Int?
+    let totalSteps: Int?
+    let currentStep: String?
     let requestedAt: String
+    let expression: String?
+    let error: String?
 
     enum CodingKeys: String, CodingKey {
         case id = "task_id"
-        case type, status
+        case type, status, expression, error
         case repeatCount = "repeat"
         case completedRuns = "completed_runs"
+        case completedSteps = "completed_steps"
+        case totalSteps = "total_steps"
+        case currentStep = "current_step"
         case requestedAt = "requested_at"
+    }
+}
+
+private struct AsphaltSequenceRequestBody: Encodable {
+    let jobID: UUID
+    let expression: String
+    let steps: [CustomTaskSequence.ExecutionStep]
+
+    enum CodingKeys: String, CodingKey {
+        case jobID = "job_id"
+        case expression, steps
+    }
+}
+
+struct AsphaltSequenceResponse: Decodable {
+    let taskID: UUID
+
+    enum CodingKeys: String, CodingKey {
+        case taskID = "task_id"
     }
 }
 
@@ -642,6 +679,16 @@ struct APIClient: Sendable {
                 repeatCount: repeatCount,
                 trackCompletion: trackCompletion
             )
+        )
+    }
+
+    func sendAsphaltSequence(
+        jobID: UUID, expression: String, steps: [CustomTaskSequence.ExecutionStep]
+    ) async throws -> AsphaltSequenceResponse {
+        try await request(
+            path: "v1/asphalt-tasks/sequences",
+            method: "POST",
+            body: AsphaltSequenceRequestBody(jobID: jobID, expression: expression, steps: steps)
         )
     }
 

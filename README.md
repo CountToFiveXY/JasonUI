@@ -202,13 +202,35 @@ locally. The Update button also updates that checkout and restarts its services.
 point it at a backend running on another machine by changing the Server URL on
 the Server pane.
 
-## Event and Refill progress
+## Regular Asphalt tasks
 
-Task history, the Event and Refill controls, and quick actions show the number
-of completed runs for batches submitted through the updated JasonPython
-backend. A sequence continues only after every requested run succeeds.
-Polling allows 15 minutes without progress and restarts that window whenever
-the completed count increases. Older backends still display task status.
+The individual task buttons send commands to JasonPython. For Event and
+Refill repeats, JasonPython submits one run at a time and shows successful
+runs out of the requested count. Polling allows 15 minutes without progress
+and restarts that window when the completed count advances. The two built-in
+one-click shortcuts run from the Task screen and need JasonApp to stay open.
+
+## Overnight batch actions
+
+Use **Task → Job → Run** to send the entire custom equation to the
+Windows worker. Wait until the status says **Accepted by Windows** or
+**Running on Windows** before putting the Mac to sleep. Windows must stay
+awake with JasonJava running. The worker saves the job, executes its actions
+and waits in order, and reports progress without a running Mac or backend.
+
+For example, this equation schedules 384 actions and eight 90-second waits:
+
+```text
+(event x 9 + ad x 7 + event x 9 + ad x 7 + event x 7 + event x 6 + reset + wait90 + window + route) x 8
+```
+
+Open **Task History** after the Mac wakes to see the original equation, the
+completed step count (including waits), and the current step or final result.
+Windows gives each action up to 10 minutes. A failed action stops the batch.
+If Windows restarts during a script, the history shows an unknown outcome
+at that action so you can review it before submitting more work.
+
+Overnight batches require updated versions of JasonPython and JasonJava.
 
 ## Hourly log files in Cloud Storage
 
