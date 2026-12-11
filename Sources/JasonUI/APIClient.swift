@@ -98,7 +98,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case gameMode = "GAME_MODE"
     case route = "ROUTE"
     case stop = "STOP"
-    case sequence = "SEQUENCE"
+    case job = "JOB"
 
     // Sequence is a history entry submitted through its own endpoint.
     static let allCases: [Self] = [
@@ -128,7 +128,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .gameMode: "Game Mode"
         case .route: "Route"
         case .stop: "Stop"
-        case .sequence: "Custom Sequence"
+        case .job: "Job"
         }
     }
 
@@ -152,7 +152,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will run the route executable on the Windows PC."
         case .stop:
             "This will stop the active Windows game task."
-        case .sequence:
+        case .job:
             "This will send the whole sequence to Windows."
         case .gameMode:
             "This will switch the Windows display and volume between game and normal settings."

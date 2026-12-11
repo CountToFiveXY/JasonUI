@@ -203,7 +203,7 @@ struct AsphaltTasksView: View {
                                     }
                                 }
                                 Text(historyDate(entry.requestedAt))
-                                if entry.type == .sequence {
+                                if entry.type == .job {
                                     Text(sequenceStatusText(
                                         entry.status, completed: entry.completedSteps, total: entry.totalSteps,
                                         step: entry.currentStep, error: entry.error
@@ -288,7 +288,7 @@ struct AsphaltTasksView: View {
                 confirmationSequence += 1
             case .stop:
                 Task { await stopActiveTask() }
-            case .sequence:
+            case .job:
                 break
             case .packs, .startGame, .closeGame, .window, .gameMode, .route:
                 Task { await send(task) }
