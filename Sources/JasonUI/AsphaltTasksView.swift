@@ -7,6 +7,7 @@ struct AsphaltTasksView: View {
     @State private var showConfirmation = false
     @State private var showRepeatConfirmation = false
     @State private var isSending = false
+    @State private var isStopping = false
     @State private var response: AsphaltTaskResponse?
     @State private var responseIsExpanded = false
     @State private var errorMessage: String?
@@ -54,23 +55,28 @@ struct AsphaltTasksView: View {
     var body: some View {
         Form {
             Section("Task") {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                    GridRow {
+                HStack(alignment: .bottom, spacing: 16) {
+                    VStack(spacing: 8) {
                         taskButton(.refillAds)
-                        taskButton(.startGame)
-                    }
-                    GridRow {
                         taskButton(.packs)
-                        taskButton(.closeGame)
-                    }
-                    GridRow {
                         taskButton(.window)
-                        taskButton(.reset)
-                    }
-                    GridRow {
                         taskButton(.event)
+                    }
+                    VStack(spacing: 8) {
+                        taskButton(.startGame)
+                        taskButton(.closeGame)
+                        taskButton(.reset)
                         taskButton(.gameMode)
                     }
+                    Button("Stop") {
+                        Task { await stopActiveTask() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(.red)
+                    .disabled(isStopping)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if isSending {
                     HStack(spacing: 8) {
@@ -80,7 +86,7 @@ struct AsphaltTasksView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                ForEach([AsphaltTaskType.refillAds, .packs, .startGame, .window]) { task in
+                ForEach([AsphaltTaskType.refillAds, .packs, .startGame, .window, .event]) { task in
                     if let status = statusText[task] {
                         LabeledContent(task.title, value: status)
                     }
@@ -196,6 +202,8 @@ struct AsphaltTasksView: View {
                     showConfirmation = true
                 }
                 confirmationSequence += 1
+            case .stop:
+                Task { await stopActiveTask() }
             case .packs, .startGame, .closeGame, .window, .gameMode:
                 Task { await send(task) }
             }
@@ -204,7 +212,7 @@ struct AsphaltTasksView: View {
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
-        .disabled(isSending || tracking[task] != nil || quickAction != nil)
+        .disabled(isStopping || isSending || tracking[task] != nil || quickAction != nil)
         .fixedSize()
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: tracking[task]?.id) {
@@ -323,6 +331,7 @@ struct AsphaltTasksView: View {
         case .submitted: "Submitted"
         case .running: "Running"
         case .succeeded: "Completed"
+        case .cancelled: "Cancelled"
         case .failed: "Failed"
         case .unknown: "Outcome unknown"
         }
@@ -342,6 +351,7 @@ struct AsphaltTasksView: View {
                 case .submitted: "Submitted"
                 case .running: task == .refillAds ? "Refilling…" : "Running…"
                 case .succeeded: "Completed"
+                case .cancelled: "Cancelled"
                 case .failed: result.error ?? "Failed"
                 case .unknown: result.error ?? "Outcome unknown"
                 }
@@ -361,6 +371,26 @@ struct AsphaltTasksView: View {
         guard !Task.isCancelled, tracking[task]?.id == job.id else { return }
         statusText[task] = "No final result received"
         tracking[task] = nil
+    }
+
+    @MainActor
+    private func stopActiveTask() async {
+        guard !isStopping, let client = model.client else { return }
+        isStopping = true
+        errorMessage = nil
+        if quickAction != nil {
+            quickAction = nil
+            quickStatus = "Sequence stopped."
+        }
+        defer {
+            isStopping = false
+            historyRevision += 1
+        }
+        do {
+            _ = try await client.sendAsphaltTask(.stop)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     @MainActor

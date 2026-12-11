@@ -96,6 +96,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
     case window = "WINDOW"
     case event = "EVENT"
     case gameMode = "GAME_MODE"
+    case stop = "STOP"
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
@@ -118,6 +119,7 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
         case .window: "Window"
         case .event: "Event"
         case .gameMode: "Game Mode"
+        case .stop: "Stop"
         }
     }
 
@@ -137,6 +139,8 @@ enum AsphaltTaskType: String, Codable, Equatable, CaseIterable, Identifiable {
             "This will send a window task to the Windows PC."
         case .event:
             "This will send an event task to the Windows PC."
+        case .stop:
+            "This will stop the active Windows game task."
         case .gameMode:
             "This will switch the Windows display and volume between game and normal settings."
         }
@@ -162,10 +166,11 @@ struct RefillTaskResult: Decodable {
         case submitted = "SUBMITTED"
         case running = "RUNNING"
         case succeeded = "SUCCEEDED"
+        case cancelled = "CANCELLED"
         case failed = "FAILED"
         case unknown = "UNKNOWN"
 
-        var isPending: Bool { self == .queued || self == .running }
+        var isPending: Bool { self == .queued || self == .submitted || self == .running }
     }
 
     let status: Status

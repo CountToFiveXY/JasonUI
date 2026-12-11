@@ -359,7 +359,7 @@ struct APIClientTests {
     @Test func exposesTheAsphaltTaskActions() {
         #expect(
             AsphaltTaskType.allCases
-                == [.reset, .refillAds, .packs, .startGame, .closeGame, .window, .event, .gameMode]
+                == [.reset, .refillAds, .packs, .startGame, .closeGame, .window, .event, .gameMode, .stop]
         )
         #expect(AsphaltTaskType.reset.title == "Reset")
         #expect(AsphaltTaskType.refillAds.title == "Refill")
