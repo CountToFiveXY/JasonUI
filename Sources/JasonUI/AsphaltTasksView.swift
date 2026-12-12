@@ -416,7 +416,7 @@ struct AsphaltTasksView: View {
                 do {
                     let entries = try await client.asphaltTaskHistory()
                     guard !Task.isCancelled else { return }
-                    history = entries
+                    history = Array(entries.prefix(8))
                     historyError = nil
                 } catch {
                     guard !Task.isCancelled else { return }
@@ -424,7 +424,7 @@ struct AsphaltTasksView: View {
                 }
             }
             do {
-                try await Task.sleep(for: .seconds(5))
+                try await Task.sleep(for: .seconds(12))
             } catch {
                 return
             }
