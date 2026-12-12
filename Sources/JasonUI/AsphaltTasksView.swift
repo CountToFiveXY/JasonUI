@@ -203,7 +203,8 @@ struct AsphaltTasksView: View {
             }
 
             ErrorSection(message: errorMessage)
-            Section("Task History · Last 10") {
+            Section("Task History · Last 8") {
+                Button("Refresh history") { historyRevision += 1 }
                 if !history.isEmpty {
                     Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
                         GridRow {
@@ -411,24 +412,29 @@ struct AsphaltTasksView: View {
 
     @MainActor
     private func refreshHistory() async {
-        while !Task.isCancelled {
-            if let client = model.client {
-                do {
-                    let entries = try await client.asphaltTaskHistory()
-                    guard !Task.isCancelled else { return }
-                    history = Array(entries.prefix(8))
-                    historyError = nil
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    historyError = "Task history is temporarily unavailable."
-                }
+        guard let client = model.client else { return }
+        repeat {
+            do {
+                let entries = try await client.asphaltTaskHistory()
+                guard !Task.isCancelled else { return }
+                history = Array(entries.prefix(8))
+                historyError = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                historyError = "Task history is temporarily unavailable."
             }
+
+            // Game Mode and Stop are untracked commands that can stay Submitted.
+            guard history.contains(where: {
+                $0.status.isPending && $0.type != .gameMode && $0.type != .stop
+            }) else { return }
+
             do {
                 try await Task.sleep(for: .seconds(12))
             } catch {
                 return
             }
-        }
+        } while !Task.isCancelled
     }
 
     private func historyDate(_ value: String) -> String {
@@ -643,7 +649,10 @@ struct AsphaltTasksView: View {
                     result.status, completed: result.completedSteps, total: result.totalSteps,
                     step: result.currentStep, error: result.error
                 )
-                if !result.status.isPending { return }
+                if !result.status.isPending {
+                    historyRevision += 1
+                    return
+                }
             } catch {
                 guard !Task.isCancelled, sequenceJobID == id else { return }
                 sequenceStatus = "Job status temporarily unavailable"
