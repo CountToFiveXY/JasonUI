@@ -44,6 +44,7 @@ struct CustomTaskSequence {
         case task(AsphaltTaskType, Int)
         case wait(Int, Int)
         case group([Node], Int)
+        case preset([ExecutionStep], Int)
     }
 
     private enum ParseError: LocalizedError {
@@ -57,7 +58,7 @@ struct CustomTaskSequence {
 
         var errorDescription: String? {
             switch self {
-            case .expectedTask: "Enter task names separated by +, such as event x 10 + ad x 10."
+            case .expectedTask: "Use lowercase task names or uppercase saved Job names, separated by +."
             case .expectedClosingParenthesis: "Add a closing parenthesis."
             case .invalidRepeatCount: "Repeat counts must be between 1 and 1,000."
             case .invalidWaitDuration: "Wait durations must be between 1 and 86,400 seconds."
@@ -68,12 +69,12 @@ struct CustomTaskSequence {
         }
     }
 
-    static func parse(_ source: String) -> ParseResult {
+    static func parse(_ source: String, presets: [AsphaltJobPreset] = []) -> ParseResult {
         guard source.count <= 200 else {
             return ParseResult(sequence: nil, error: ParseError.tooLong.localizedDescription)
         }
         do {
-            var parser = Parser(source)
+            var parser = Parser(source, presets: presets)
             let nodes = try parser.parse()
             var steps: [Step] = []
             var totalSteps = 0
@@ -103,6 +104,19 @@ struct CustomTaskSequence {
                     steps.append(.wait(seconds: seconds))
                     totalWaitSeconds += seconds
                 }
+            case .preset(let plan, let repetitions):
+                totalSteps += plan.count * repetitions
+                guard totalSteps <= 1_000 else { throw ParseError.tooManySteps }
+                for _ in 0..<repetitions {
+                    for step in plan {
+                        switch step {
+                        case .task(let task): steps.append(.task(task, repeatCount: 1))
+                        case .wait(let seconds):
+                            totalWaitSeconds += seconds
+                            steps.append(.wait(seconds: seconds))
+                        }
+                    }
+                }
             case .group(let children, let repetitions):
                 for _ in 0..<repetitions {
                     try flatten(
@@ -122,9 +136,13 @@ struct CustomTaskSequence {
     private struct Parser {
         private let characters: [Character]
         private var index = 0
+        private let presets: [(name: [Character], steps: [ExecutionStep])]
 
-        init(_ source: String) {
-            characters = Array(source.lowercased().replacingOccurrences(of: "×", with: "x"))
+        init(_ source: String, presets: [AsphaltJobPreset]) {
+            characters = Array(source.replacingOccurrences(of: "×", with: "x"))
+            self.presets = presets.map {
+                (Array($0.name.uppercased().replacingOccurrences(of: "×", with: "x")), $0.steps)
+            }.sorted { $0.name.count > $1.name.count }
         }
 
         mutating func parse() throws -> [Node] {
@@ -163,6 +181,8 @@ struct CustomTaskSequence {
                 skipWhitespace()
                 let children = try parseSequence(nested: true, depth: depth + 1)
                 base = .group(children, 1)
+            } else if let plan = readPreset() {
+                base = .preset(plan, 1)
             } else {
                 let name = readIdentifier()
                 if name == "wait" {
@@ -180,7 +200,7 @@ struct CustomTaskSequence {
             }
 
             skipWhitespace()
-            guard peek == "x" else { return base }
+            guard peek == "x" || peek == "X" else { return base }
             index += 1
             skipWhitespace()
             let digits = readDigits()
@@ -191,7 +211,27 @@ struct CustomTaskSequence {
             case .task(let task, _): return .task(task, count)
             case .wait(let seconds, _): return .wait(seconds, count)
             case .group(let children, _): return .group(children, count)
+            case .preset(let plan, _): return .preset(plan, count)
             }
+        }
+
+        private mutating func readPreset() -> [ExecutionStep]? {
+            for preset in presets where preset.name.contains(where: \.isUppercase) {
+                for quoted in [true, false] {
+                    let token = quoted ? ["\""] + preset.name + ["\""] : preset.name
+                    guard !token.isEmpty, characters[index...].starts(with: token) else { continue }
+                    var end = index + token.count
+                    while end < characters.count && characters[end].isWhitespace { end += 1 }
+                    if end < characters.count, !["x", "X", "+", ")"].contains(characters[end]) { continue }
+                    if end < characters.count, ["x", "X"].contains(characters[end]),
+                       characters.dropFirst(end + 1).first(where: { !$0.isWhitespace })?.isNumber != true {
+                        continue
+                    }
+                    index = end
+                    return preset.steps
+                }
+            }
+            return nil
         }
 
         private func taskType(named name: String) -> AsphaltTaskType? {

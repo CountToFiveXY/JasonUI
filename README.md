@@ -226,15 +226,20 @@ Windows worker. Wait until the status says **Accepted by Windows** or
 awake with JasonJava running. The worker saves the job, executes its actions
 and waits in order, and reports progress without a running Mac or backend.
 
-The **1-click-Reset** and **1-click-Refill** buttons are built-in job presets.
+The **RESET** and **REFILL** buttons are built-in job presets.
 Reset runs `reset + wait100 + window`. Refill runs `start + ad x 8 + close`.
 Both continue on Windows after acceptance.
 
 To reuse an equation, enter it and choose **Save**. Give it a unique name
-of up to 15 characters, such as **Normal Run**. A button with that name
+of up to 15 characters, such as **NORMAL RUN**. A button with that name
 appears alongside the built-in actions. JasonPython saves it in Firestore,
 so other JasonApp users connected to the same backend can see it too.
-Click the button to submit the saved equation to Windows.
+Click the button to submit the saved equation to Windows. Up to eight shared
+custom buttons can be saved alongside the two built-ins. Enter `SE x8` to repeat
+a preset named **SE** eight times in one job. Task names are lowercase
+and Job names are uppercase. For example, `reset` runs the Reset task,
+and `RESET` runs the complete Reset Job. Right-click a custom button
+and choose **Delete Saved Job** to remove it from the shared list.
 
 For example, this equation schedules 384 actions and eight 90-second waits:
 

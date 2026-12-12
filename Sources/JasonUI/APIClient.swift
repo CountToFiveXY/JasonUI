@@ -717,6 +717,10 @@ struct APIClient: Sendable {
         try await request(path: "v1/asphalt-tasks/presets", method: "POST", body: preset)
     }
 
+    func deleteAsphaltJobPreset(named name: String) async throws {
+        _ = try await dataRequest(path: "v1/asphalt-tasks/presets", method: "DELETE", body: ["name": name])
+    }
+
     func sendAsphaltSequence(
         jobID: UUID, expression: String, steps: [CustomTaskSequence.ExecutionStep]
     ) async throws -> AsphaltSequenceResponse {

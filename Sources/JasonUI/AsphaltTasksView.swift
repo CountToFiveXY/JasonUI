@@ -33,11 +33,14 @@ struct AsphaltTasksView: View {
     @AppStorage("asphaltCustomActionExpression") private var customActionExpression = "(event x 10 + ad x 10) x2"
     @State private var savedJobs: [AsphaltJobPreset] = []
     @State private var isSavingJob = false
+    @State private var deletingJobName: String?
     @State private var presetListRevision = 0
     @State private var presetListError: String?
 
+    private var savedJobLimitReached: Bool { savedJobs.count >= 10 }
+
     private var newJobName: String {
-        sequenceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        sequenceName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
     private func canSaveJob(named name: String) -> Bool {
@@ -117,7 +120,7 @@ struct AsphaltTasksView: View {
 
             Section("Job") {
                 let isBusy = isSending || isSavingJob || pendingTask != nil || !tracking.isEmpty
-                let parsed = CustomTaskSequence.parse(customActionExpression)
+                let parsed = CustomTaskSequence.parse(customActionExpression, presets: savedJobs)
                 HStack {
                     TextField("Sequence", text: $customActionExpression, prompt: Text("(event x 10 + ad x 10) x2"))
                         .labelsHidden()
@@ -129,7 +132,7 @@ struct AsphaltTasksView: View {
                         saveJobError = nil
                         showSaveSequence = true
                     }
-                    .disabled(parsed.sequence == nil)
+                    .disabled(parsed.sequence == nil || savedJobLimitReached)
                     Button("Run") {
                         guard let steps = parsed.sequence else { return }
                         let expression = customActionExpression
@@ -141,21 +144,35 @@ struct AsphaltTasksView: View {
                 .disabled(isBusy)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), alignment: .leading)], alignment: .leading) {
                     ForEach(savedJobs, id: \.name) { job in
-                        Button(job.name) {
+                        Button(job.name.uppercased()) {
                             Task { await submitSequence(job.expression, steps: job.steps) }
                         }
                         .help(job.expression)
+                        .contextMenu {
+                            if !["RESET", "REFILL"].contains(job.name.uppercased()) {
+                                Button(role: .destructive) {
+                                    Task { await deleteJob(named: job.name) }
+                                } label: {
+                                    Label("Delete Saved Job", systemImage: "trash")
+                                }
+                                .disabled(deletingJobName != nil)
+                            }
+                        }
+                        .disabled(deletingJobName == job.name)
                     }
                 }
                 .buttonStyle(QuickActionButtonStyle())
                 .disabled(isBusy)
-                Text("Use + for order, x for repeats, and wait100 for a 100-second gap. Tasks: event, ad, reset, packs, start, route, close, window, gamemode.")
+                Text("Use + for order, x for repeats, and wait100 for a 100-second gap. Use uppercase saved Job names, like SE x8. Lowercase tasks: event, ad, reset, packs, start, route, close, window, gamemode.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let error = parsed.error {
                     Text(error)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if savedJobLimitReached {
+                    Text("8 saved jobs maximum.").font(.caption).foregroundStyle(.secondary)
                 }
                 if let presetListError {
                     Text(presetListError).font(.caption).foregroundStyle(.secondary)
@@ -552,7 +569,7 @@ struct AsphaltTasksView: View {
             saveJobError = "Enter a new job name of up to 15 characters."
             return
         }
-        guard let steps = CustomTaskSequence.parse(expression).sequence else { return }
+        guard let steps = CustomTaskSequence.parse(expression, presets: savedJobs).sequence else { return }
         guard let client = model.client else {
             saveJobError = APIError.invalidBaseURL.localizedDescription
             return
@@ -566,6 +583,21 @@ struct AsphaltTasksView: View {
             if !savedJobs.contains(where: { $0.name == preset.name }) {
                 savedJobs.append(preset)
             }
+            presetListRevision += 1
+        } catch {
+            saveJobError = error.localizedDescription
+        }
+    }
+
+    @MainActor
+    private func deleteJob(named name: String) async {
+        guard deletingJobName == nil, let client = model.client else { return }
+        deletingJobName = name
+        saveJobError = nil
+        defer { deletingJobName = nil }
+        do {
+            try await client.deleteAsphaltJobPreset(named: name)
+            savedJobs.removeAll { $0.name == name }
             presetListRevision += 1
         } catch {
             saveJobError = error.localizedDescription
