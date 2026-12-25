@@ -37,7 +37,9 @@ struct AsphaltTasksView: View {
     @State private var presetListRevision = 0
     @State private var presetListError: String?
 
-    private var savedJobLimitReached: Bool { savedJobs.count >= 10 }
+    private var savedJobLimitReached: Bool {
+        savedJobs.filter { !["RESET", "REFILL"].contains($0.name.uppercased()) }.count >= 8
+    }
 
     private var newJobName: String {
         sequenceName.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -149,14 +151,12 @@ struct AsphaltTasksView: View {
                         }
                         .help(job.expression)
                         .contextMenu {
-                            if !["RESET", "REFILL"].contains(job.name.uppercased()) {
-                                Button(role: .destructive) {
-                                    Task { await deleteJob(named: job.name) }
-                                } label: {
-                                    Label("Delete Saved Job", systemImage: "trash")
-                                }
-                                .disabled(deletingJobName != nil)
+                            Button(role: .destructive) {
+                                Task { await deleteJob(named: job.name) }
+                            } label: {
+                                Label("Delete Saved Job", systemImage: "trash")
                             }
+                            .disabled(deletingJobName != nil)
                         }
                         .disabled(deletingJobName == job.name)
                     }

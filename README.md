@@ -238,8 +238,8 @@ Click the button to submit the saved equation to Windows. Up to eight shared
 custom buttons can be saved alongside the two built-ins. Enter `SE x8` to repeat
 a preset named **SE** eight times in one job. Task names are lowercase
 and Job names are uppercase. For example, `reset` runs the Reset task,
-and `RESET` runs the complete Reset Job. Right-click a custom button
-and choose **Delete Saved Job** to remove it from the shared list.
+and `RESET` runs the complete Reset Job. Right-click any Job button, including **RESET** or **REFILL**, and choose
+**Delete Saved Job** to remove it from the shared list.
 
 For example, this equation schedules 384 actions and eight 90-second waits:
 
