@@ -20,6 +20,25 @@ struct APIClientTests {
         #expect(InvoiceImageRenderer.dateText(for: record.createdAt) == "2026-10-27")
     }
 
+    @Test func ledgerEditSendsAndDecodesAllFields() async throws {
+        MockURLProtocol.handler = { request in
+            #expect(request.httpMethod == "PUT")
+            #expect(request.url?.path == "/v1/ledger/expenses/10-27-2026:12")
+            let body = try #require(requestBodyData(request))
+            let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            #expect(json["amount"] as? Double == 12.34)
+            #expect(json["description"] as? String == "Lunch")
+            #expect(json["expense_date"] as? String == "2026-10-28")
+            let response = #"{"id":"10-27-2026:12","amount":12.34,"description":"Lunch","expense_date":"2026-10-28"}"#
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(response.utf8))
+        }
+        let date = try Date.ISO8601FormatStyle().year().month().day().parse("2026-10-28")
+        let record = try await client().updateExpense(
+            id: "10-27-2026:12", amount: Decimal(string: "12.34")!, description: "Lunch", expenseDate: date
+        )
+        #expect(record == ExpenseRecord(id: "10-27-2026:12", purpose: "Lunch", amountInCents: 1234, createdAt: date))
+    }
+
     @Test func ledgerDeleteAcceptsEmpty204Response() async throws {
         MockURLProtocol.handler = { request in
             #expect(request.httpMethod == "DELETE")

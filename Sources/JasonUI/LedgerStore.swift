@@ -45,13 +45,16 @@ final class LedgerStore {
     }
 
     @discardableResult
-    func updatePurpose(id: String, purpose: String) async -> Bool {
+    func update(id: String, purpose: String, amountText: String, expenseDate: Date) async -> Bool {
         let description = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !description.isEmpty else { return false }
+        guard !description.isEmpty, let cents = Self.cents(from: amountText) else { return false }
         return await perform { api in
-            let updated = try await api.renameExpense(id: id, description: description)
+            let updated = try await api.updateExpense(
+                id: id, amount: Decimal(cents) / 100, description: description, expenseDate: expenseDate
+            )
             if let index = self.records.firstIndex(where: { $0.id == id }) {
                 self.records[index] = updated
+                self.sortRecords()
             }
         }
     }
@@ -93,7 +96,8 @@ final class LedgerStore {
     private func sortRecords() {
         records.sort {
             if $0.createdAt != $1.createdAt { return $0.createdAt < $1.createdAt }
-            return $0.dailyCounter < $1.dailyCounter
+            if $0.dailyCounter != $1.dailyCounter { return $0.dailyCounter < $1.dailyCounter }
+            return $0.id < $1.id
         }
     }
 

@@ -14,6 +14,12 @@ struct LedgerExpenseResponse: Decodable {
     let id: String
     let amount: Decimal
     let description: String
+    var expenseDate: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, amount, description
+        case expenseDate = "expense_date"
+    }
 
     func record() throws -> ExpenseRecord {
         let parts = id.split(separator: ":")
@@ -34,10 +40,19 @@ struct LedgerExpenseResponse: Decodable {
         var rounded = Decimal()
         NSDecimalRound(&rounded, &source, 0, .plain)
         guard cents == rounded else { throw APIError.invalidResponse }
+        let effectiveDate: Date
+        if let expenseDate {
+            let format = Date.ISO8601FormatStyle().year().month().day()
+            guard let parsed = try? format.parse(expenseDate),
+                  format.format(parsed) == expenseDate else { throw APIError.invalidResponse }
+            effectiveDate = parsed
+        } else {
+            effectiveDate = date
+        }
         return ExpenseRecord(
             id: id, purpose: description,
             amountInCents: NSDecimalNumber(decimal: rounded).int64Value,
-            createdAt: date
+            createdAt: effectiveDate
         )
     }
 }
@@ -49,7 +64,7 @@ struct LedgerExpenseList: Decodable {
 protocol LedgerAPI: Sendable {
     func expenses() async throws -> [ExpenseRecord]
     func createExpense(amount: Decimal, description: String) async throws -> ExpenseRecord
-    func renameExpense(id: String, description: String) async throws -> ExpenseRecord
+    func updateExpense(id: String, amount: Decimal, description: String, expenseDate: Date) async throws -> ExpenseRecord
     func deleteExpense(id: String) async throws
 }
 

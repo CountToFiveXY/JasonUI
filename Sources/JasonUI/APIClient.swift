@@ -612,10 +612,19 @@ struct APIClient: Sendable {
         return try response.record()
     }
 
-    func renameExpense(id: String, description: String) async throws -> ExpenseRecord {
+    func updateExpense(id: String, amount: Decimal, description: String, expenseDate: Date) async throws -> ExpenseRecord {
+        struct Body: Encodable {
+            let amount: Decimal
+            let description: String
+            let expense_date: String
+        }
         let response: LedgerExpenseResponse = try await request(
-            path: "v1/ledger/expenses/\(id)", method: "PATCH",
-            body: ["description": description]
+            path: "v1/ledger/expenses/\(id)", method: "PUT",
+            body: Body(
+                amount: amount,
+                description: description,
+                expense_date: InvoiceImageRenderer.dateText(for: expenseDate)
+            )
         )
         return try response.record()
     }

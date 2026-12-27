@@ -152,10 +152,12 @@ struct LedgerView: View {
                         Divider()
                         ExpenseRowView(
                             record: record,
-                            onRename: { newPurpose in
-                                let didUpdate = await store.updatePurpose(
+                            onSave: { newPurpose, newAmount, newDate in
+                                let didUpdate = await store.update(
                                     id: record.id,
-                                    purpose: newPurpose
+                                    purpose: newPurpose,
+                                    amountText: newAmount,
+                                    expenseDate: newDate
                                 )
                                 if didUpdate { didCopyImage = false }
                                 return didUpdate
@@ -266,12 +268,15 @@ struct LedgerView: View {
 
 private struct ExpenseRowView: View {
     let record: ExpenseRecord
-    let onRename: (String) async -> Bool
+    let onSave: (String, String, Date) async -> Bool
     let onDelete: () -> Void
 
     @State private var isHovering = false
     @State private var isEditing = false
+    @State private var isSaving = false
     @State private var draftPurpose = ""
+    @State private var draftAmount = ""
+    @State private var draftDate = Date()
     @FocusState private var isPurposeFocused: Bool
 
     var body: some View {
@@ -297,14 +302,35 @@ private struct ExpenseRowView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(InvoiceImageRenderer.dateText(for: record.createdAt))
-                .foregroundStyle(.secondary)
-                .frame(width: 190, alignment: .leading)
+            Group {
+                if isEditing {
+                    DatePicker("Expense date", selection: $draftDate, displayedComponents: .date)
+                        .labelsHidden()
+                        .environment(\.timeZone, .gmt)
+                } else {
+                    Text(InvoiceImageRenderer.dateText(for: record.createdAt))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 190, alignment: .leading)
 
-            Text(formattedAmount)
-                .font(.system(.body, design: .rounded, weight: .semibold))
-                .monospacedDigit()
-                .frame(width: 130, alignment: .trailing)
+            Group {
+                if isEditing {
+                    TextField("Amount", text: $draftAmount)
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .onChange(of: draftAmount) { _, value in
+                            let sanitized = LedgerStore.sanitizedAmountInput(value)
+                            if sanitized != value { draftAmount = sanitized }
+                        }
+                        .onSubmit(saveEdit)
+                } else {
+                    Text(LedgerStore.formattedAmount(record.amountInCents))
+                        .font(.system(.body, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                }
+            }
+            .frame(width: 130, alignment: .trailing)
 
             actionButtons
                 .frame(width: 62, alignment: .trailing)
@@ -312,6 +338,7 @@ private struct ExpenseRowView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 11)
         .contentShape(Rectangle())
+        .disabled(isSaving)
         .background(isHovering ? Color.accentColor.opacity(0.045) : .clear)
         .onHover { isHovering = $0 }
         .onChange(of: isEditing) { _, editing in
@@ -323,13 +350,13 @@ private struct ExpenseRowView: View {
     private var actionButtons: some View {
         if isEditing {
             HStack(spacing: 5) {
-                iconButton("checkmark", help: "Save purpose", action: saveEdit)
-                    .disabled(trimmedDraft.isEmpty)
+                iconButton("checkmark", help: "Save expense", action: saveEdit)
+                    .disabled(!canSave)
                 iconButton("xmark", help: "Cancel editing", action: cancelEdit)
             }
         } else if isHovering {
             HStack(spacing: 5) {
-                iconButton("pencil", help: "Edit purpose", action: beginEditing)
+                iconButton("pencil", help: "Edit expense", action: beginEditing)
                 iconButton("trash", help: "Delete expense", tint: .red, action: onDelete)
             }
             .transition(.opacity)
@@ -356,23 +383,27 @@ private struct ExpenseRowView: View {
         draftPurpose.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var formattedAmount: String {
-        LedgerStore.formattedAmount(record.amountInCents)
+    private var canSave: Bool {
+        !isSaving && !trimmedDraft.isEmpty && LedgerStore.cents(from: draftAmount) != nil
     }
 
     private func beginEditing() {
         draftPurpose = record.purpose
+        draftAmount = String(format: "%lld.%02lld", record.amountInCents / 100, record.amountInCents % 100)
+        draftDate = record.createdAt
         isEditing = true
     }
 
     private func saveEdit() {
+        guard canSave else { return }
+        isSaving = true
         Task {
-            if await onRename(draftPurpose) { isEditing = false }
+            defer { isSaving = false }
+            if await onSave(draftPurpose, draftAmount, draftDate) { isEditing = false }
         }
     }
 
     private func cancelEdit() {
-        draftPurpose = record.purpose
         isEditing = false
     }
 }

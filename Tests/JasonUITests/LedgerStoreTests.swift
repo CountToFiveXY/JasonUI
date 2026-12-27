@@ -18,10 +18,12 @@ actor StubLedgerAPI: LedgerAPI {
         records.append(record)
         return record
     }
-    func renameExpense(id: String, description: String) async throws -> ExpenseRecord {
+    func updateExpense(id: String, amount: Decimal, description: String, expenseDate: Date) async throws -> ExpenseRecord {
         if failSave { throw APIError.server(statusCode: 503, message: "Unavailable") }
-        let old = records.first { $0.id == id }!
-        let record = ExpenseRecord(id: id, purpose: description, amountInCents: old.amountInCents, createdAt: old.createdAt)
+        let record = try LedgerExpenseResponse(
+            id: id, amount: amount, description: description,
+            expenseDate: InvoiceImageRenderer.dateText(for: expenseDate)
+        ).record()
         records = records.map { $0.id == id ? record : $0 }
         return record
     }
@@ -63,7 +65,9 @@ struct LedgerStoreTests {
         let confirmed = store.records
         await api.setFailSave()
         #expect(!(await store.add(purpose: "Lunch", amountText: "12")))
-        #expect(!(await store.updatePurpose(id: confirmed[0].id, purpose: "Changed")))
+        #expect(!(await store.update(
+            id: confirmed[0].id, purpose: "Changed", amountText: "12", expenseDate: Date()
+        )))
         #expect(store.records == confirmed)
         #expect(store.errorMessage != nil)
         #expect(!store.isBusy)
@@ -92,17 +96,20 @@ struct LedgerStoreTests {
         #expect(store.errorMessage != nil)
     }
 
-    @Test func renamesAndDeletesOnBackend() async {
-        let api = StubLedgerAPI()
+    @Test func editsAllFieldsResortsAndDeletesByOriginalID() async throws {
+        let other = try LedgerExpenseResponse(id: "10-26-2026:1", amount: 2, description: "Other").record()
+        let api = StubLedgerAPI(records: [other])
         let store = LedgerStore()
         await store.load(using: api)
         #expect(await store.add(purpose: "Old", amountText: "12"))
-        #expect(await store.updatePurpose(id: "10-27-2026:1", purpose: "  New  "))
-        #expect(store.records.first?.purpose == "New")
-        #expect(await store.delete(id: "10-27-2026:1"))
-        #expect(store.records.isEmpty)
+        let id = "10-27-2026:1"
+        let newDate = try Date.ISO8601FormatStyle().year().month().day().parse("2026-10-25")
+        #expect(await store.update(id: id, purpose: "  New  ", amountText: "18.35", expenseDate: newDate))
+        #expect(store.records.first == ExpenseRecord(id: id, purpose: "New", amountInCents: 1835, createdAt: newDate))
+        #expect(store.totalInCents == 2035)
+        #expect(await store.delete(id: id))
         let remote = try? await api.expenses()
-        #expect(remote?.isEmpty == true)
+        #expect(remote == [other])
     }
 
     @Test func amountInputAllowsOnlyMoneyCharacters() {
